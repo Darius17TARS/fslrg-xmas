@@ -1,0 +1,517 @@
+/* FSLRG Weihnachts-Infoscreen — main app.
+   URL parameters for testing:
+     ?time=22:05        simulate the clock (Europe/Berlin wall time), runs on from there
+     ?date=2026-12-17   simulate the date
+     ?speed=60          make simulated time run faster (e.g. 60 = one minute per second)
+     ?events=1          launch rocket + sleigh right away (for previews) */
+(function () {
+  'use strict';
+  const CFG = window.INFOSCREEN_CONFIG, DEP = window.DEPARTURES, PIX = window.PIX;
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const STAGE_W = 1920, STAGE_H = 1080, ART = 4;
+
+  // ================================================================ time
+  const FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  function berlinWall(ms) {
+    const p = {};
+    for (const part of FMT.formatToParts(new Date(ms))) p[part.type] = part.value;
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) + (ms % 1000);
+  }
+  let tzOffset = berlinWall(Date.now()) - Date.now(), tzCheckedAt = Date.now();
+  const speed = Math.max(0.01, parseFloat(params.get('speed')) || 1);
+  let sim = null;
+  if (params.has('time') || params.has('date') || speed !== 1) {
+    const w = new Date(Date.now() + tzOffset);
+    let Y = w.getUTCFullYear(), M = w.getUTCMonth(), D = w.getUTCDate(), h = w.getUTCHours(), m = w.getUTCMinutes(), s = w.getUTCSeconds();
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '');
+    if (dm) { Y = +dm[1]; M = +dm[2] - 1; D = +dm[3]; }
+    const tm = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(params.get('time') || '');
+    if (tm) { h = +tm[1]; m = +tm[2]; s = +(tm[3] || 0); }
+    sim = { wall0: Date.UTC(Y, M, D, h, m, s), real0: performance.now() };
+  }
+  function wallNow() { // "Berlin wall clock" as a UTC-based ms value: read with getUTC*()
+    if (sim) return sim.wall0 + (performance.now() - sim.real0) * speed;
+    const n = Date.now();
+    if (n - tzCheckedAt > 60000) { tzOffset = berlinWall(n) - n; tzCheckedAt = n; }
+    return n + tzOffset;
+  }
+  // party night: 12:00 .. 11:59 next day is one continuous evening
+  const nightMin = (h, m) => (h < 12 ? h + 24 : h) * 60 + m;
+  const parseHM = (s) => { const [h, m] = s.split(':').map(Number); return nightMin(h, m); };
+  const nightSec = (d) => nightMin(d.getUTCHours(), d.getUTCMinutes()) * 60 + d.getUTCSeconds() + d.getUTCMilliseconds() / 1000;
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  // ================================================================ static text
+  $('kicker').textContent = CFG.kicker;
+  $('title').textContent = CFG.title;
+  $('subtitle').textContent = CFG.subtitle;
+  $('stopName').textContent = DEP.stop;
+  $('disclaimer').textContent = DEP.disclaimer;
+  if (sim) { const b = $('simBadge'); b.hidden = false; b.textContent = 'Simulierte Zeit'; }
+  $('busIcon').appendChild(PIX.element('bus', 4));
+  $('holly').appendChild(PIX.element('holly', 4));
+  $('emptyArt').prepend(PIX.element('bus', 8));
+  $('emptyTitle').textContent = CFG.goodNight.title;
+  $('emptyText').textContent = CFG.goodNight.text;
+  $('emptyHint').textContent = CFG.goodNight.hint || '';
+
+  // ================================================================ layout / scaling
+  const stage = $('stage'), sky = $('sky');
+  const scene = new window.Scene(sky);
+  let geo = null, burn = 0;
+  const BURN = [[0, 0], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  function layout() {
+    const dpr = window.devicePixelRatio || 1;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let s = Math.min(vw / STAGE_W, vh / STAGE_H);
+    const snapped = Math.floor(s * ART * dpr) / (ART * dpr); // keep art pixels whole device pixels
+    if (snapped > 0 && snapped >= s * 0.9) s = snapped;
+    const P = ART * s * dpr, Pc = Math.max(1, Math.round(P));
+    const offX = Math.round(((vw - STAGE_W * s) / 2) * dpr / Pc) * Pc / dpr;
+    const offY = Math.round(((vh - STAGE_H * s) / 2) * dpr / Pc) * Pc / dpr;
+    const cw = Math.ceil(vw * dpr / Pc), ch = Math.ceil(vh * dpr / Pc);
+    sky.style.width = (cw * Pc / dpr) + 'px'; sky.style.height = (ch * Pc / dpr) + 'px';
+    geo = { s, offX, offY, dpr, Pc };
+    scene.resize({ W: cw, H: ch, x0: offX * dpr / Pc, y0: offY * dpr / Pc, k: P / Pc });
+    applyStageTransform();
+  }
+  function applyStageTransform() {
+    const b = BURN[burn % BURN.length];
+    stage.style.transform = 'translate(' + (geo.offX + b[0] * ART * geo.s) + 'px,' + (geo.offY + b[1] * ART * geo.s) + 'px) scale(' + geo.s + ')';
+  }
+  window.addEventListener('resize', layout);
+
+  // ================================================================ big pixel clock
+  const clk = $('clock'); let cx = clk.getContext('2d');
+  const C = 5;                        // art px per digit cell
+  const DW = 6 * C, DH = 10 * C;      // 30 x 50
+  const GAP = 5, COLON = C, CGAP = 6, SC = 2, SW = 6 * SC, SH = 10 * SC;
+  const MAIN_W = DW * 4 + GAP * 2 + CGAP * 2 + COLON;
+  const CLK_W = MAIN_W + 6 + SW * 2 + 3, CLK_H = DH + 4 + 8 + 2;
+  clk.width = CLK_W; clk.height = CLK_H;
+  clk.style.width = CLK_W * ART + 'px'; clk.style.height = CLK_H * ART + 'px';
+
+  function glyphMask(rows, c) {
+    const gw = rows[0].length, gh = rows.length, W = gw * c, H = gh * c;
+    const m = new Uint8Array(W * H);
+    const on = (i, j) => i >= 0 && j >= 0 && i < gw && j < gh && rows[j][i] === '#';
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      if (!on(i, j)) continue;
+      for (let y = 0; y < c; y++) for (let x = 0; x < c; x++) m[(j * c + y) * W + i * c + x] = 1;
+    }
+    if (c >= 4) {
+      const cut = Math.floor(c / 2);
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+        if (on(i, j)) {
+          // round outer corners
+          const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+          for (const [dx, dy] of corners) {
+            if (on(i + dx, j) || on(i, j + dy) || on(i + dx, j + dy)) continue;
+            for (let a = 0; a < cut; a++) for (let b = 0; b < cut - a; b++) {
+              const x = dx < 0 ? i * c + a : i * c + c - 1 - a, y = dy < 0 ? j * c + b : j * c + c - 1 - b;
+              m[y * W + x] = 0;
+            }
+          }
+        } else {
+          // bridge diagonal-only neighbours so strokes stay solid
+          const pairs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+          for (const [dx, dy] of pairs) {
+            if (!(on(i + dx, j) && on(i, j + dy))) continue;
+            for (let a = 0; a < cut + 1; a++) for (let b = 0; b < cut + 1 - a; b++) {
+              const x = dx < 0 ? i * c + a : i * c + c - 1 - a, y = dy < 0 ? j * c + b : j * c + c - 1 - b;
+              m[y * W + x] = 1;
+            }
+          }
+        }
+      }
+    }
+    return { m, W, H };
+  }
+  const MASKS = {}, SMASKS = {};
+  for (const d in PIX.DIGITS) { MASKS[d] = glyphMask(PIX.DIGITS[d], C); SMASKS[d] = glyphMask(PIX.DIGITS[d], SC); }
+
+  function paintMask(g, ox, oy, face, extrude, hi) {
+    const { m, W, H } = g;
+    for (const [dy, col] of extrude) {
+      cx.fillStyle = col;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x]) cx.fillRect(ox + x, oy + y + dy, 1, 1);
+    }
+    for (let y = 0; y < H; y++) {
+      cx.fillStyle = face[Math.min(face.length - 1, Math.floor(y / H * face.length))];
+      let run = -1;
+      for (let x = 0; x <= W; x++) {
+        const v = x < W && m[y * W + x];
+        if (v && run < 0) run = x;
+        if (!v && run >= 0) { cx.fillRect(ox + run, oy + y, x - run, 1); run = -1; }
+      }
+    }
+    if (hi) {
+      cx.fillStyle = hi;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (m[y * W + x] && (y === 0 || !m[(y - 1) * W + x])) cx.fillRect(ox + x, oy + y, 1, 1);
+    }
+  }
+  // render a mask (with extrusion) once into an offscreen canvas, then blit
+  const glyphCache = new Map();
+  function cachedGlyph(key, g, face, extrude, hi) {
+    let c = glyphCache.get(key);
+    if (c) return c;
+    c = document.createElement('canvas'); c.width = g.W; c.height = g.H + 4;
+    const real = cx; cx = c.getContext('2d');
+    paintMask(g, 0, 0, face, extrude, hi);
+    cx = real;
+    glyphCache.set(key, c);
+    return c;
+  }
+  const FACE = ['#fffaf0', '#fff1cf', '#ffe2a2', '#ffd27a', '#ffc85a'];
+  const EXTR = [[3, '#2a1a3a'], [2, '#8e4a2a'], [1, '#c4752e']];
+  let lastClockKey = '';
+  function drawClock(d) {
+    const h = d.getUTCHours(), m = d.getUTCMinutes(), s = d.getUTCSeconds(), half = d.getUTCMilliseconds() < 500;
+    const key = h + ':' + m + ':' + s + ':' + half;
+    if (key === lastClockKey) return;
+    lastClockKey = key;
+    cx.clearRect(0, 0, CLK_W, CLK_H);
+    const hh = pad2(h), mm = pad2(m), ss = pad2(s);
+    let x = 0;
+    const big = (ch) => cachedGlyph('b' + ch, MASKS[ch], FACE, EXTR, '#ffffff');
+    cx.drawImage(big(hh[0]), x, 0); x += DW + GAP;
+    cx.drawImage(big(hh[1]), x, 0); x += DW + CGAP;
+    // colon: two cells, gently pulsing with the seconds
+    const colonFace = half ? FACE : ['#7a5a3a'];
+    const colonExtr = half ? EXTR : [[3, '#1a1230'], [2, '#3a2a2a'], [1, '#4a3424']];
+    const dot = { m: new Uint8Array(C * C).fill(1), W: C, H: C };
+    const dc = cachedGlyph('dot' + half, dot, colonFace, colonExtr, half ? '#ffffff' : null);
+    cx.drawImage(dc, x, 3 * C); cx.drawImage(dc, x, 6 * C);
+    x += COLON + CGAP;
+    cx.drawImage(big(mm[0]), x, 0); x += DW + GAP;
+    cx.drawImage(big(mm[1]), x, 0); x += DW + 6;
+    // small seconds
+    const SF = ['#8299d4', '#6a80bd'], SE = [[1, '#1f2b5e']];
+    const sm = (ch) => cachedGlyph('s' + ch, SMASKS[ch], SF, SE, null);
+    cx.drawImage(sm(ss[0]), x, DH - SH); cx.drawImage(sm(ss[1]), x + SW + 3, DH - SH);
+    // seconds bar: 30 dashes, one per two seconds
+    const by = DH + 6;
+    for (let i = 0; i < 30; i++) {
+      const lit = s >= i * 2 + 2 ? 2 : s >= i * 2 + 1 ? 1 : 0;
+      cx.fillStyle = lit === 2 ? '#ffc85a' : lit === 1 ? '#8a6a3a' : '#1c2752';
+      cx.fillRect(i * 5, by, 4, 2);
+    }
+  }
+
+  const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const MO = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  let lastDate = '';
+  function drawDate(d) {
+    const s = WD[d.getUTCDay()] + '|' + d.getUTCDate() + '. ' + MO[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+    if (s === lastDate) return;
+    lastDate = s;
+    const [wd, rest] = s.split('|');
+    const el = $('date'); el.textContent = '';
+    const b = document.createElement('b'); b.textContent = wd + ', ';
+    el.append(b, rest);
+  }
+
+  // ================================================================ departures
+  const colorOf = (line) => {
+    const c = DEP.colors;
+    if (c[line]) return c[line];
+    if (/^RE|^RB/.test(line)) return c.RE;
+    if (/^S/.test(line)) return c.S;
+    if (/^U/.test(line)) return c.U;
+    return c.bus;
+  };
+  const typeOf = (line) => /^S\d/.test(line) ? 's' : /^U\d/.test(line) ? 'u' : /^R/.test(line) ? 'r' : 'b';
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (f > 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; } else { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+    return 'rgb(' + (r | 0) + ',' + (g | 0) + ',' + (b | 0) + ')';
+  }
+  function badge(line, op, small) {
+    const el = document.createElement('span');
+    const c = colorOf(line);
+    el.className = 'badge ' + typeOf(line) + (small ? ' sm' : '');
+    el.style.setProperty('--c', c); el.style.setProperty('--hi', shade(c, 0.22)); el.style.setProperty('--lo', shade(c, -0.35));
+    if (op && !small) { const o = document.createElement('span'); o.className = 'op'; o.textContent = op; el.append(o); }
+    el.append(line);
+    return el;
+  }
+  function splitModes(name) {
+    const modes = []; const clean = name.replace(/\s*\((U|S|R)\)/g, (_, m) => { modes.push(m); return ''; }).trim();
+    return { name: clean, modes };
+  }
+  function modeIcons(modes) {
+    const w = document.createElement('span'); w.className = 'modes';
+    for (const m of modes) { const i = document.createElement('i'); i.className = 'mode ' + m.toLowerCase(); i.style.setProperty('--c', DEP.colors[m]); i.textContent = m; w.append(i); }
+    return w;
+  }
+  function connItem(c, viaStop) {
+    const el = document.createElement('span'); el.className = 'c-item';
+    el.append(badge(c.line, c.op, true));
+    const t = document.createElement('span'); t.className = 'ct'; t.textContent = c.time; el.append(t);
+    el.append(' ' + c.to);
+    if (viaStop) { const v = document.createElement('span'); v.className = 'cv'; v.textContent = 'ab ' + splitModes(viaStop).name; el.append(v); }
+    return el;
+  }
+
+  const deps = DEP.list.map((d, i) => Object.assign({}, d, { id: i, min: parseHM(d.time) })).sort((a, b) => a.min - b.min);
+  const rowsEl = $('rows'), panel = $('departures');
+  const rowEls = new Map();   // id -> element
+  let rowH = 106, maxRows = 6;
+  const lastCall = document.createElement('div'); lastCall.className = 'lastcall'; lastCall.style.opacity = '0';
+  rowsEl.append(lastCall);
+
+  function buildRow(d) {
+    const el = document.createElement('div'); el.className = 'row enter';
+    const t = document.createElement('div'); t.className = 'r-time'; t.textContent = d.time;
+    const b = document.createElement('div'); b.className = 'r-badge'; b.append(badge(d.line));
+    const main = document.createElement('div'); main.className = 'r-main';
+    const dest = document.createElement('div'); dest.className = 'r-dest';
+    const to = splitModes(d.to);
+    dest.append(to.name); if (to.modes.length) dest.append(modeIcons(to.modes));
+    const conn = document.createElement('div'); conn.className = 'r-conn';
+    // chronological: the intermediate (via) connection comes first
+    if (d.via) conn.append(connItem(d.via, d.via.stop));
+    if (d.conn) conn.append(connItem(d.conn));
+    main.append(dest);
+    const inn = document.createElement('div'); inn.className = 'r-in';
+    el.append(t, b, main, inn, conn);
+    el._fit = [dest, conn];
+    el._in = inn; el._last = '';
+    return el;
+  }
+  function countdown(el, secs) {
+    const mins = Math.floor(secs / 60);
+    let key, html;
+    if (mins < 1) { key = 'now'; html = 'jetzt'; }
+    else if (mins < 60) { key = 'm' + mins; html = '<span class="pre">in</span>' + mins + '<small>min</small>'; }
+    else { const h = Math.floor(mins / 60), m = mins % 60; key = 'h' + h + ':' + m; html = '<span class="pre">in</span>' + h + ':' + pad2(m) + '<small>h</small>'; }
+    if (key === el._last) return;
+    el._last = key;
+    el._in.innerHTML = html;
+    el._in.classList.toggle('now', key === 'now');
+  }
+
+  // shrink a line's font until it fits its box (keeps edited timetables from overflowing)
+  function fitText(els) {
+    for (const e of els) {
+      let fs = parseFloat(getComputedStyle(e).fontSize), guard = 0;
+      while (e.scrollWidth > e.clientWidth + 1 && fs > 18 && guard++ < 30) { fs -= 1; e.style.fontSize = fs + 'px'; }
+    }
+  }
+
+  let emptyShown = null, noteShown = null;
+  function updateDepartures(d) {
+    const now = nightSec(d);
+    // visible capacity
+    const avail = rowsEl.clientHeight;
+    maxRows = Math.max(3, Math.min(8, Math.floor(avail / rowH)));
+    const upcoming = deps.filter((x) => x.min * 60 + 60 > now).slice(0, maxRows);
+
+    // early-evening hint
+    const firstMin = deps.length ? deps[0].min : 0;
+    const showNote = upcoming.length > 0 && now < parseHM(CFG.earlyHintUntil) * 60 && upcoming[0].id === deps[0].id;
+    if (showNote !== noteShown) {
+      noteShown = showNote;
+      const n = $('depNote');
+      n.hidden = !showNote;
+      n.textContent = 'Gelistet ab ' + deps[0].time + ' Uhr · frühere Busse in der MVV-App';
+      panel.classList.toggle('has-note', showNote);
+      return; // let layout settle; rows are placed on the next tick
+    }
+
+    const isEmpty = upcoming.length === 0;
+    if (isEmpty !== emptyShown) { emptyShown = isEmpty; $('empty').hidden = !isEmpty; rowsEl.hidden = isEmpty; document.querySelector('.dep-cols').style.visibility = isEmpty ? 'hidden' : ''; }
+
+    const want = new Set(upcoming.map((x) => x.id));
+    // leaving rows
+    for (const [id, el] of rowEls) {
+      if (!want.has(id) && !el._leaving) {
+        el._leaving = true;
+        el.classList.add('leaving');
+        el.style.transform = 'translate(-96px,' + el._y + 'px)';
+        setTimeout(() => { el.remove(); rowEls.delete(id); }, 1000);
+      }
+    }
+    upcoming.forEach((dep, idx) => {
+      let el = rowEls.get(dep.id);
+      const y = idx * rowH;
+      if (!el) {
+        el = buildRow(dep);
+        el.style.transform = 'translate(0,' + (y + 48) + 'px)';
+        rowsEl.append(el);
+        rowEls.set(dep.id, el);
+        fitText(el._fit);
+        el.getBoundingClientRect(); // commit start position
+        el.classList.remove('enter');
+      }
+      if (el._y !== y) { el._y = y; el.style.transform = 'translate(0,' + y + 'px)'; }
+      el.classList.toggle('next', idx === 0);
+      el.classList.toggle('first', idx === 0);
+      countdown(el, dep.min * 60 - now);
+    });
+    // after the final departures: a calm closing line in the free space
+    const isLast = upcoming.length > 0 && upcoming[upcoming.length - 1].id === deps[deps.length - 1].id && upcoming.length < maxRows;
+    if (isLast) {
+      const key = 'lc' + deps[deps.length - 1].time;
+      if (lastCall._key !== key) {
+        lastCall._key = key;
+        lastCall.innerHTML = '';
+        const line = document.createElement('div'); line.className = 'lc-line';
+        const t = document.createElement('span'); t.append('Letzte Abfahrt heute: '); const b = document.createElement('b'); b.textContent = deps[deps.length - 1].time; t.append(b);
+        line.append(t);
+        const h = document.createElement('div'); h.className = 'lc-hint'; h.textContent = CFG.goodNight.hint || '';
+        lastCall.append(PIX.element('bus', 6), line);
+        if (CFG.goodNight.hint) lastCall.append(h);
+      }
+      const free = rowsEl.clientHeight - upcoming.length * rowH;
+      lastCall.style.height = free + 'px';
+      lastCall.firstChild.style.display = free > 300 ? '' : 'none';
+      lastCall.style.transform = 'translateY(' + (upcoming.length * rowH) + 'px)';
+      lastCall.style.opacity = '1';
+    } else lastCall.style.opacity = '0';
+  }
+
+  // ================================================================ info slides
+  const slidesEl = $('infoSlides'), dotsEl = $('infoDots');
+  let slideIdx = (parseInt(params.get('slide'), 10) || 0) - 1, slideStart = -1e9, factIdx = 0, currentSlide = null;
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function kicker(text, sprite) { const k = el('div', 's-kicker'); if (sprite) k.append(PIX.element(sprite, 4)); k.append(text); return k; }
+  const SLIDES = [
+    function greeting(d) {
+      const s = el('div', 'slide');
+      s.append(kicker('FSLRG wünscht', 'star5'), el('div', 's-title', CFG.greeting.title), el('div', 's-text', CFG.greeting.text));
+      return s;
+    },
+    function christmas(d) {
+      const s = el('div', 'slide');
+      const y = d.getUTCFullYear(), today = Date.UTC(y, d.getUTCMonth(), d.getUTCDate());
+      let eve = Date.UTC(y, 11, 24);
+      const days = Math.round((eve - today) / 86400000);
+      const t = el('div', 's-title');
+      if (days > 1) { const n = el('span', 'big-num', String(days)); t.append('Noch ', n, ' Tage'); }
+      else if (days === 1) t.textContent = 'Morgen ist Heiligabend';
+      else if (days === 0) t.textContent = 'Heute ist Heiligabend!';
+      else if (days >= -2) t.textContent = 'Frohe Weihnachten!';
+      else t.textContent = 'Guten Rutsch ins ' + (d.getUTCMonth() === 11 ? y + 1 : y) + '!';
+      s.append(kicker('Countdown', 'bauble'), t, el('div', 's-text', days > 1 ? 'bis Heiligabend. Der Weihnachtsmann ist schon im Orbit.' : 'Mission Weihnachten: alle Systeme bereit.'));
+      return s;
+    },
+    function program(d) {
+      if (!CFG.program || !CFG.program.length) return null;
+      const s = el('div', 'slide');
+      const now = nightSec(d) / 60;
+      const items = CFG.program.map((p) => Object.assign({ m: parseHM(p.time) }, p)).sort((a, b) => a.m - b.m);
+      let cur = -1; items.forEach((p, i) => { if (p.m <= now) cur = i; });
+      const start = Math.max(0, Math.min(cur, items.length - 4));
+      const g = el('div', 'prog');
+      items.slice(start, start + 4).forEach((p, j) => {
+        const i = start + j, st = i < cur ? 'past' : i === cur ? 'now' : '';
+        g.append(el('span', 't ' + st, p.time), el('span', st, p.title));
+      });
+      s.append(kicker('Programm', 'star5'), g);
+      return s;
+    },
+    function fact(d) {
+      const f = CFG.facts[factIdx++ % CFG.facts.length];
+      const s = el('div', 'slide');
+      s.append(kicker('Weltraum-Weihnacht', 'sparkle'), el('div', 's-title', f.title), el('div', 's-text', f.text));
+      return s;
+    },
+    function about(d) {
+      const s = el('div', 'slide');
+      s.append(kicker('Über uns', 'holly'), el('div', 's-title', CFG.about.title), el('div', 's-text', CFG.about.text), el('div', 's-small', CFG.about.socials));
+      return s;
+    }
+  ];
+  function nextSlide(d, tnow) {
+    for (let tries = 0; tries < SLIDES.length; tries++) {
+      slideIdx = (slideIdx + 1) % SLIDES.length;
+      const s = SLIDES[slideIdx](d);
+      if (!s) continue;
+      const old = currentSlide;
+      slidesEl.append(s);
+      s.getBoundingClientRect();
+      s.classList.add('on');
+      if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
+      currentSlide = s;
+      slideStart = tnow;
+      dotsEl.textContent = '';
+      const active = SLIDES.map((f, i) => i).filter((i) => !(i === 2 && !(CFG.program && CFG.program.length)));
+      for (const i of active) { const dot = document.createElement('i'); if (i === slideIdx) dot.className = 'on'; dotsEl.append(dot); }
+      return;
+    }
+  }
+
+  // ================================================================ main loop
+  let lastT = performance.now(), lastTick = 0;
+  function tick(nowT) {
+    try {
+      const dt = (nowT - lastT) / 1000; lastT = nowT;
+      const d = new Date(wallNow());
+      drawClock(d);
+      if (nowT - lastTick > 250) {
+        lastTick = nowT;
+        drawDate(d);
+        updateDepartures(d);
+        if (nowT - slideStart > (CFG.slideSeconds || 12) * 1000) nextSlide(d, nowT);
+      }
+      scene.frame(dt);
+    } catch (e) { console.error(e); }
+    requestAnimationFrame(tick);
+  }
+
+  // ================================================================ burn-in shift, version check
+  setInterval(() => { burn++; applyStageTransform(); }, 4 * 60 * 1000);
+
+  let knownVersion = null;
+  async function checkVersion() {
+    try {
+      const r = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const v = (await r.json()).version;
+      if (knownVersion === null) knownVersion = v;
+      else if (v !== knownVersion) location.reload();
+    } catch (e) { /* offline: keep running */ }
+  }
+  checkVersion();
+  setInterval(checkVersion, (CFG.versionCheckMinutes || 3) * 60 * 1000);
+
+  // ================================================================ snow caps on panels
+  function snowCaps() {
+    const R = (() => { let s = 99; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+    document.querySelectorAll('.panel').forEach((p) => {
+      const w = Math.round(p.offsetWidth / ART), H = 9;
+      const c = document.createElement('canvas'); c.className = 'snowcap-c';
+      c.width = w; c.height = H;
+      c.style.width = w * ART + 'px'; c.style.height = H * ART + 'px';
+      c.style.left = p.offsetLeft + 'px'; c.style.top = (p.offsetTop - 4 * ART) + 'px';
+      const x = c.getContext('2d');
+      let hgt = 2, target = 2;
+      for (let i = 2; i < w - 2; i++) {
+        if (R() < 0.18) target = 1 + Math.floor(R() * 4);
+        hgt += Math.sign(target - hgt) * (R() < 0.6 ? 1 : 0);
+        const top = 4 - hgt + 1;
+        x.fillStyle = '#f4f8ff'; x.fillRect(i, top, 1, 4 - top + 1);
+        x.fillStyle = '#bfd2f2'; x.fillRect(i, 5, 1, 1);
+        if (top > 0 && R() < 0.06) { x.fillStyle = '#ffffff'; x.fillRect(i, top - 1, 1, 1); }
+        if (R() < 0.05 && i > 4 && i < w - 5) { x.fillStyle = '#9fc3ee'; const L = 1 + Math.floor(R() * 3); x.fillRect(i, 6, 1, L); }
+      }
+      // rounded ends
+      x.clearRect(0, 0, 3, H); x.clearRect(w - 3, 0, 3, H);
+      x.fillStyle = '#f4f8ff'; x.fillRect(3, 3, 1, 2); x.fillRect(w - 4, 3, 1, 2);
+      stage.appendChild(c);
+    });
+  }
+
+  // ================================================================ start
+  function start() {
+    layout();
+    snowCaps();
+    if (params.get('events') === '1') { scene.events.nextRocket = 0.5; scene.events.nextSleigh = 0.2; }
+    document.body.classList.add('ready');
+    requestAnimationFrame((t) => { lastT = t; tick(t); });
+  }
+  (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]) : Promise.resolve()).then(start);
+})();

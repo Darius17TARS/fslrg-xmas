@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>FSLRG Weihnachtsfeier · Infoscreen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#04060f">
+<link rel="icon" href="assets/fslrg-logo-blue.png">
+<link rel="preload" href="fonts/PixelifySans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/FSLRGNumerals.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/FSLRGNumerals-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<main id="stage">
+  <header class="brand">
+    <img class="logo" src="assets/fslrg-logo-white.png" alt="FSLRG Logo" width="132" height="132">
+    <div class="brand-text">
+      <div class="kicker" id="kicker"></div>
+      <h1 id="title"></h1>
+      <div class="subtitle" id="subtitle"></div>
+    </div>
+  </header>
+
+  <section class="clock" aria-label="Uhrzeit">
+    <canvas id="clock"></canvas>
+    <div class="date" id="date"></div>
+  </section>
+
+  <section class="panel info" id="info">
+    <div class="snowcap" data-snow></div>
+    <div class="info-inner" id="infoSlides"></div>
+    <div class="info-dots" id="infoDots"></div>
+  </section>
+
+  <section class="panel departures" id="departures">
+    <div class="snowcap" data-snow></div>
+    <div class="dep-head">
+      <div class="dep-icon" id="busIcon"></div>
+      <div class="dep-title">
+        <h2>Abfahrten</h2>
+        <div class="dep-stop">Bushaltestelle <b id="stopName"></b></div>
+      </div>
+      <div class="dep-holly" id="holly"></div>
+    </div>
+    <div class="dep-cols">
+      <span>Abfahrt</span><span>Linie</span><span>Ziel · Anschluss</span><span class="r">in</span>
+    </div>
+    <div class="dep-note" id="depNote" hidden></div>
+    <div class="rows" id="rows"></div>
+    <div class="empty" id="empty" hidden>
+      <div class="empty-art" id="emptyArt"><span class="z z1">z</span><span class="z z2">z</span><span class="z z3">Z</span></div>
+      <div class="empty-title" id="emptyTitle"></div>
+      <div class="empty-text" id="emptyText"></div>
+      <div class="empty-hint" id="emptyHint"></div>
+    </div>
+    <footer class="dep-foot"><span id="disclaimer"></span><span class="dep-sim" id="simBadge" hidden></span></footer>
+  </section>
+</main>
+
+<script src="js/config.js?v=1"></script>
+<script src="js/departures.js?v=1"></script>
+<script src="js/sprites.js?v=1"></script>
+<script src="js/scene.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
