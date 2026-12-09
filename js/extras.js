@@ -107,7 +107,7 @@
   }
 
   // ------------------------------------------------------------ DOM pieces
-  const adviceFor = (t) => t <= 5 ? 'Dress warm if you walk.' : t <= 14 ? 'A jacket helps if you walk.' : 'Nice night for a walk.';
+  const adviceFor = (t) => t <= 5 ? 'Dress warm tonight.' : t <= 14 ? 'A jacket helps.' : 'Mild evening.';
   function weatherCard(w) {
     const card = el('div', 'x-card x-wx');
     const art = el('div', 'x-art'); art.append(asEl(thermo(w.t), 4));
@@ -127,7 +127,7 @@
     const items = (CFG.walk && CFG.walk.items) || [];
     if (!items.length) return null;
     const card = el('div', 'x-card x-walk');
-    card.append(el('div', 'x-h', 'Walk to the S-Bahn'));
+    card.append(el('div', 'x-h', 'To the S-Bahn'));
     for (const it of items) { const r = el('div', 'x-row'); r.append(el('span', 'x-n', it.name), el('span', 'x-v', it.km.toFixed(1) + ' km · ' + it.min + ' min')); card.append(r); }
     return card;
   }
@@ -168,7 +168,7 @@
       const items = (CFG.walk && CFG.walk.items) || [];
       walkEl.textContent = '';
       if (items.length) {
-        walkEl.append(el('span', 'wk-l', 'Walk'));
+        walkEl.append(el('span', 'wk-l', 'To the S-Bahn'));
         items.forEach((it, i) => { const s = el('span', 'wk-i'); s.append(el('b', null, it.name), ' ' + it.km.toFixed(1) + ' km · ' + it.min + ' min'); walkEl.append(s); });
         walkEl.hidden = false;
       }

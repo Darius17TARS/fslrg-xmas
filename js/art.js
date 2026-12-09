@@ -78,17 +78,16 @@
       else if (d <= 5.6) g.set(x, y, NV[2]);
     }
     g.set(CX - 2, wy - 2, '#ffffff'); g.set(CX - 1, wy - 2, '#ffffff'); g.set(CX - 2, wy - 1, '#ffffff'); g.set(CX + 1, wy + 2, '#8ec6ff');
-    // FSLRG roundel
+    // FSLRG decal: "LRG" in a rounded plate (17 x 11) that wraps the 19 px body
     const ry0 = 51;
-    for (let y = ry0 - 7; y <= ry0 + 7; y++) for (let x = CX - 7; x <= CX + 7; x++) {
-      const dx = x - CX, dy = y - ry0, d = Math.hypot(dx, dy);
-      if (d <= 3.4) { const l = clamp(Math.floor((dx + dy + 4) / 2.6), 0, 4); g.set(x, y, RD[Math.min(5, l + 1)]); }
-      else if (d <= 4.7) g.set(x, y, WH[dx < -1 ? 0 : dx < 2 ? 1 : 3]);
-      else if (d <= 5.7 && cyl(dx / 9) !== 6) g.set(x, y, NV[2]);
+    for (let y = ry0 - 5; y <= ry0 + 5; y++) for (let x = CX - 8; x <= CX + 8; x++) {
+      const dx = x - CX, dy = y - ry0, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax === 8 && ay === 5) continue;
+      if (ax === 8 || ay === 5) { g.set(x, y, NV[2]); continue; }
+      if (ax === 7 || ay === 4) { if (ax === 7 && ay === 4) { g.set(x, y, NV[2]); continue; } g.set(x, y, WH[dx < -3 ? 0 : dx < 3 ? 1 : 3]); continue; }
+      const l = clamp(Math.floor((dx + dy + 9) / 4.8), 0, 3); g.set(x, y, RD[Math.min(5, l + 1)]);
     }
-    const FF = ['###', '#..', '##.', '#..', '#..'];
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (FF[j][i] === '#') { g.set(CX - 1 + i + 1, ry0 - 2 + j + 1, RD[5]); }
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (FF[j][i] === '#') { g.set(CX - 1 + i, ry0 - 2 + j, '#ffffff'); }
+    for (const [str, col, sh] of [['LRG', '#ffffff', RD[5]]]) { let tx = CX - 5; for (const ch of str) { const f = FONT3[ch]; for (let jj = 0; jj < 5; jj++) for (let ii = 0; ii < 3; ii++) if (f[jj][ii] === '#') g.set(tx + ii + 1, ry0 - 2 + jj + 1, sh); tx += 4; } tx = CX - 5; for (const ch of str) { const f = FONT3[ch]; for (let jj = 0; jj < 5; jj++) for (let ii = 0; ii < 3; ii++) if (f[jj][ii] === '#') g.set(tx + ii, ry0 - 2 + jj, col); tx += 4; } }
     // fins (red, lit from the left; the right fin is in shadow with a rim light)
     const lead = (y) => 7 - Math.round((y - 60) * 7 / 16);
     for (const side of [-1, 1]) {
@@ -266,7 +265,10 @@
   }
 
 
-  // ============================================================ A340 (124 x 56), nose to the right, flies left -> right
+  // ============================================================ A340-300 (152 x 58), nose to the right, flies left -> right
+  // View: from slightly above and the side, so the near wing sweeps down-left with both near engines under it and the far wing
+  // peeks out above the fuselage. Proportions follow the real aircraft (1 px ~ 0.4 m): length 59 m = 148 px, fuselage diameter
+  // 5.6 m = 14 px, fin 7.4 m = 18 px above the fuselage, wing sweep 30 deg with winglets, engines at ~38 % and ~73 % of the half span.
   function fillPoly(g, pts, fn) {
     let y0 = Infinity, y1 = -Infinity;
     for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -281,94 +283,119 @@
     }
   }
   const tone5 = (t) => t < 0.14 ? WH[0] : t < 0.42 ? WH[1] : t < 0.64 ? WH[2] : t < 0.84 ? WH[3] : WH[4];
-  function nacelle(g, x0, x1, yc, hF, hR, dark) {
-    for (let x = x0; x <= x1; x++) {
-      const u = (x - x0) / (x1 - x0), h = lerp(hR, hF, Math.min(1, u * 1.6)), top = yc - h / 2, bot = yc + h / 2;
-      for (let y = Math.ceil(top - 0.5); y < Math.round(bot); y++) {
-        const t = (y + 0.5 - top) / h;
-        let c = x < x0 + 3 ? ST[Math.min(5, Math.floor(t * 4) + 1)] : tone5(t);
-        if (dark) c = ST[Math.min(5, Math.floor(t * 3) + 2)];
-        g.set(x, y, c);
-      }
+  const FONT3B = Object.assign({}, FONT3_BASE(), { A: ['.#.', '#.#', '###', '#.#', '#.#'], E: ['###', '#..', '##.', '#..', '###'], D: ['##.', '#.#', '#.#', '#.#', '##.'] });
+  function FONT3_BASE() { return { F: ['###', '#..', '##.', '#..', '#..'], S: ['.##', '#..', '.#.', '..#', '##.'], L: ['#..', '#..', '#..', '#..', '###'], R: ['##.', '#.#', '##.', '#.#', '#.#'], G: ['.##', '#..', '#.#', '#.#', '.##'] }; }
+  function text3(g, str, x0, y0, col, shadow) {
+    let x = x0;
+    for (const ch of str) {
+      const rows = FONT3B[ch];
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (rows[j][i] === '#') { if (shadow) g.set(x + i + 1, y0 + j + 1, shadow); }
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (rows[j][i] === '#') g.set(x + i, y0 + j, col);
+      x += 4;
     }
-    // intake: dark mouth with a red lip
-    const hh = hF;
-    for (let y = Math.round(yc - hh / 2) + 1; y < Math.round(yc + hh / 2) - 1; y++) { g.set(x1, y, dark ? NV[3] : NV[1]); g.set(x1 - 1, y, dark ? ST[4] : '#e8434f'); }
-    if (!dark) { g.set(x1 - 1, Math.round(yc - hh / 2) + 1, '#ff7b84'); g.set(x1, Math.round(yc - hh / 2) + 1, ST[2]); }
+  }
+  // turbofan nacelle, intake at x = xr (facing right), centre line cy: fan cowl 9 px, core cowl 8 px, exhaust plug 2 px
+  function nacelle(g, xr, cy, dark) {
+    const ramp = dark ? [ST[3], ST[3], ST[4], ST[4], ST[5], ST[5], ST[5]] : [WH[0], WH[1], WH[1], WH[2], WH[3], WH[4], RIM];
+    const core = dark ? [ST[4], ST[4], ST[5], ST[5]] : [ST[1], ST[2], ST[3], ST[4]];
+    const row = (arr, i, n) => arr[Math.min(arr.length - 1, Math.floor(i / n * arr.length))];
+    const y0 = Math.round(cy - 3.5);
+    for (let x = xr - 9; x <= xr; x++) for (let j = 0; j < 7; j++) {
+      const inset = (x === xr - 9 || x === xr) && (j === 0 || j === 6);       // rounded corners
+      if (inset) continue;
+      g.set(x, y0 + j, row(ramp, j, 7));
+    }
+    // red lip ring + dark intake mouth
+    for (let j = 1; j < 6; j++) { g.set(xr, y0 + j, dark ? NV[3] : NV[1]); g.set(xr - 1, y0 + j, dark ? RD[4] : (j === 1 ? RD[1] : RD[2])); }
+    if (!dark) { g.set(xr - 1, y0 + 5, RD[4]); g.set(xr - 3, y0 + 1, '#ffffff'); }
+    const yc0 = Math.round(cy - 2.5);
+    for (let x = xr - 17; x < xr - 9; x++) for (let j = 0; j < 5; j++) g.set(x, yc0 + j, row(core, j, 5));
+    for (let j = 0; j < 5; j++) if ((j + yc0) % 2 === 0 && !dark) g.set(xr - 13, yc0 + j, ST[0]);
+    for (let x = xr - 19; x < xr - 17; x++) for (let j = 1; j < 4; j++) g.set(x, yc0 + j, dark ? NV[4] : NV[2]);
   }
   function a340Base() {
-    const W = 124, H = 56, g = new Grid(W, H);
-    const cy = (x) => 30 + Math.max(0, (x - 100) / 21.5) * 0.9;
+    const W = 152, H = 58, g = new Grid(W, H), gf = new Grid(W, H);
+    const NOSE = 149;
     const fus = (x) => {
-      if (x < 2 || x > 121) return null;
+      if (x < 2 || x > NOSE) return null;
       let top, bot;
-      if (x > 100) { const u = (x - 100) / 21.5, hh = 4.6 * Math.sqrt(Math.max(0, 1 - u * u)); top = cy(x) - hh; bot = cy(x) + hh * 0.95; }
-      else { top = 25.5 + Math.max(0, (18 - x)) * 0.1; bot = 34.5 - Math.max(0, (26 - x)) * 0.34; }
+      if (x <= 30) { const u = (30 - x) / 28; top = 19 + u * 3.4; bot = 32 - Math.pow(u, 0.85) * 7.4; }
+      else if (x < 122) { top = 19; bot = 32; }
+      else { const u = (x - 122) / (NOSE - 122), hh = 6.5 * Math.pow(1 - Math.pow(u, 2.2), 0.55), c = 25.5 + u * u * 3.2; top = c - hh; bot = c + hh; }
       return [top, bot];
     };
-    // far wing + far engines (behind, in shadow)
-    fillPoly(g, [[68, 27], [46, 19], [38, 20.2], [52, 27]], (x, y) => { g.set(x, y, y < 21 ? ST[1] : ST[2 + (x < 46 ? 1 : 0)]); });
-    nacelle(g, 56, 72, 24, 4.5, 3, true);
-    nacelle(g, 40, 53, 20.5, 4, 3, true);
-    // tail fin
-    fillPoly(g, [[29, 26], [17, 2.5], [6.5, 2.5], [5, 26]], (x, y) => {
-      const lx = 29 - (26 - y) * (12 / 23.5);       // leading edge x at this row
-      const k = lx - x, tt = (y - 3) / 23;
-      let t = k < 1 ? 0 : tt < 0.35 ? 1 : tt < 0.75 ? 2 : 3;
-      if (x < 8) t = Math.min(5, t + 1);
+    // ---- far side (behind the fuselage): wing, winglet, engines, stabiliser
+    fillPoly(g, [[92, 26], [49.5, 8.5], [44, 8], [67, 24.5]], (x, y) => { const k = (92 - (y - 26) * 42.5 / 17.5) - x; g.set(x, y, k < 1.5 ? ST[1] : k < 14 ? ST[2] : ST[3]); });
+    fillPoly(g, [[49.5, 8.5], [44.5, 8], [42.5, 1.5], [46.5, 1]], (x, y) => g.set(x, y, y < 7 ? RD[3] : RD[4]));
+    nacelle(g, 90, 19, true); nacelle(g, 74, 12, true);
+    fillPoly(g, [[25, 24.5], [14, 24], [4.5, 18.5], [10.5, 19]], (x, y) => g.set(x, y, ST[2]));
+    // ---- tail fin (red, tall, with the FSLRG tail logo)
+    fillPoly(g, [[41, 21.5], [15, 21.5], [18.5, 1], [26.5, 1]], (x, y) => {
+      const le = 41 - (21.5 - y) * 14.5 / 20.5, te = 15 + (21.5 - y) * 3 / 20.5, k = le - x, rud = x - te;
+      let t = y < 7 ? 1 : y < 14 ? 2 : 3;
+      if (k < 1.1) t = 0; else if (k < 2.2) t = Math.max(0, t - 1);
+      if (rud < 1) t = Math.min(5, t + 2); else if (rud > 4 && rud < 5) t = Math.min(5, t + 1);
       g.set(x, y, RD[t]);
     });
-    for (let y = 5; y < 26; y++) { const x = 8 + Math.round((y - 5) * 0.1); if (g.get(x, y)) g.set(x, y, RD[4]); }
-    for (let y = 8; y <= 20; y++) for (let x = 10; x <= 20; x++) { const d = Math.hypot(x - 15, y - 14); if (d <= 5.2 && d > 4.1 && g.get(x, y)) g.set(x, y, '#ffffff'); }
-    const FF = ['###', '#..', '##.', '#..', '#..'];
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (FF[j][i] === '#') g.set(14 + i, 12 + j, '#ffffff');
-    g.set(8, 2, '#ffffff'); g.set(9, 2, WH[1]);
-    // fuselage
-    for (let x = 2; x <= 121; x++) {
+    g.set(26, 1, '#ffffff'); g.set(25, 1, RD[0]);
+    text3(g, 'LRG', 19, 9, '#ffffff', RD[5]);
+    // ---- fuselage
+    for (let x = 2; x <= NOSE; x++) {
       const e = fus(x); if (!e) continue;
       const top = e[0], bot = e[1], h = bot - top;
       for (let y = Math.ceil(top - 0.5); y < Math.round(bot); y++) {
         const t = (y + 0.5 - top) / h;
         let c = tone5(t);
-        if (t > 0.78) c = t > 0.9 ? '#2d4a86' : '#4a6aa6';       // blue belly band
+        if (y === Math.round(bot) - 1 && x > 8 && x < 146) c = '#5b7ab0';        // cool rim on the belly edge
         g.set(x, y, c);
       }
     }
-    // cheat line + windows + doors
-    for (let x = 14; x <= 104; x++) {
+    // wing-body fairing bulging under the root
+    for (let x = 58; x <= 106; x++) { const k = Math.sin(Math.PI * (x - 58) / 48), n = Math.round(2.4 * Math.pow(k, 0.7)); for (let j = 0; j < n; j++) g.set(x, 32 + j, j === n - 1 ? WH[5] : j === 0 ? WH[4] : WH[3]); }
+    // red cheat line (curves up into the tail), window row, doors
+    for (let x = 30; x <= 122; x++) {
       const e = fus(x); if (!e) continue;
-      const ytop = Math.ceil(e[0] - 0.5);
-      if (x >= 22 && x <= 100) { g.set(x, ytop + 4, RD[1]); g.set(x, ytop + 5, RD[3]); }
-      if (x >= 32 && x <= 98 && x % 2 === 0 && !(x >= 44 && x <= 47) && !(x >= 88 && x <= 91)) g.set(x, ytop + 2, '#2d5a9e');
+      const yt = Math.ceil(e[0] - 0.5);
+      g.set(x, yt + 8, RD[1]); g.set(x, yt + 9, RD[3]);
+      const door = [117, 98, 56, 36].some((d) => x >= d - 1 && x <= d + 2);
+      if (!door && x >= 40 && x <= 118 && x % 3 === 0) { g.set(x, yt + 3, '#2d5a9e'); g.set(x, yt + 4, '#1f3f78'); }
     }
-    for (const dx of [44, 88]) for (let j = 1; j <= 5; j++) { const e = fus(dx); const yt = Math.ceil(e[0] - 0.5); g.set(dx, yt + j, WH[3]); g.set(dx + 3, yt + j, WH[3]); }
-    // cockpit
-    for (const [x, y, c] of [[109, 27, '#1f3f78'], [110, 27, '#64a0e0'], [111, 27, '#1f3f78'], [112, 28, '#1f3f78'], [113, 28, '#64a0e0'], [114, 28, '#1f3f78'], [115, 29, '#1f3f78'], [116, 29, '#2d5a9e']]) g.set(x, y, c);
-    g.set(110, 26, '#ffffff');
-    // horizontal stabilizer (near)
-    fillPoly(g, [[24, 31], [12, 31.5], [3, 39], [12, 38.5]], (x, y) => { const k = (24 - (y - 31) * 1.7) - x; g.set(x, y, k < 1.2 ? WH[1] : x < 8 ? WH[4] : WH[3]); });
-    // near wing: leading edge highlight, flap lines, winglet
-    fillPoly(g, [[69, 31], [41, 45.5], [29.5, 46.5], [47, 32]], (x, y) => {
-      const lx = 69 - (y - 31) * (28 / 14.5), k = lx - x;
-      let c = k < 1.2 ? WH[0] : k < 3 ? WH[1] : k < 12 ? WH[2] : WH[3];
-      if (y > 43) c = k < 1.2 ? WH[1] : WH[3];
+    for (const d of [117, 98, 56, 36]) { const yt = 19; for (let j = 2; j <= 9; j++) { g.set(d - 1, yt + j, WH[4]); g.set(d + 2, yt + j, WH[4]); } g.set(d, yt + 2, WH[4]); g.set(d + 1, yt + 2, WH[4]); g.set(d, yt + 9, WH[4]); g.set(d + 1, yt + 9, WH[4]); g.set(d, yt + 3, WH[1]); g.set(d, yt + 4, WH[1]); }
+    // tail cone: red band, APU outlet
+    for (let x = 4; x <= 15; x++) { const e = fus(x); if (!e) continue; for (let y = Math.ceil(e[0] - 0.5) + 2; y < Math.round(e[1]); y++) g.set(x, y, y === Math.round(e[1]) - 1 ? RD[4] : RD[x < 9 ? 3 : 2]); }
+    g.set(2, 24, ST[3]); g.set(2, 25, ST[4]); g.set(3, 24, ST[2]);
+    // nose: radome, cockpit windows (6-pane A330/A340 shape), pitot
+    for (let x = 143; x <= NOSE; x++) { const e = fus(x); if (!e) continue; for (let y = Math.ceil(e[0] - 0.5); y < Math.round(e[1]); y++) g.set(x, y, WH[(y - Math.ceil(e[0] - 0.5)) < 2 ? 2 : 4]); }
+    const topAt = (x) => Math.ceil(fus(x)[0] - 0.5);
+    const panes = [[130, 131, 2, 3], [132, 134, 2, 4], [135, 138, 2, 4], [139, 142, 3, 4]];
+    for (const [x0, x1, y0, y1] of panes) for (let x = x0; x <= x1; x++) for (let j = y0; j <= y1; j++) { const yy = topAt(x) + j; g.set(x, yy, j === y0 ? '#e0f4ff' : j === y1 ? '#1f3f78' : '#64a0e0'); }
+    for (const px of [134.5, 138.5]) { const x = Math.round(px) ; for (let j = 2; j <= 4; j++) g.set(x, topAt(x) + j, '#141a33'); }
+    for (let j = 1; j <= 5; j++) g.set(129, topAt(129) + j, WH[4]);
+    g.set(NOSE, 29, ST[4]); g.set(NOSE + 0, 28, ST[2]);
+    // ---- near horizontal stabiliser (swept, low on the tail)
+    fillPoly(g, [[26, 27], [14, 28], [3.5, 34.5], [10, 33.6]], (x, y) => { const k = (26 - (y - 27) * 3) - x; g.set(x, y, k < 1.4 ? WH[0] : x < 8 ? WH[4] : WH[2 + (y > 31 ? 1 : 0)]); });
+    // ---- near wing: swept 30 deg, leading edge highlight, slat and flap lines, tip winglet
+    const LE = (y) => 92 - (y - 29.5) * 42.5 / 19;
+    fillPoly(g, [[92, 29.5], [49.5, 48.5], [44, 49.2], [67, 31.5]], (x, y) => {
+      const k = LE(y) - x, ch = LE(y) - (67 - (y - 31.5) * 23 / 17.7);
+      let c = k < 1.2 ? WH[0] : k < 2.6 ? WH[1] : k < ch * 0.55 ? WH[2] : WH[3];
+      if (Math.abs(k - 4.5) < 0.4) c = WH[3];
+      if (k > ch - 2.5) c = WH[4];
       g.set(x, y, c);
     });
-    fillPoly(g, [[29.5, 47], [34.5, 46], [33.5, 38], [30, 39.5]], (x, y) => g.set(x, y, y < 42 ? RD[1] : x < 31 ? RD[2] : RD[3]));
-    g.set(33, 38, '#ffffff');
-    // near engines + pylons live on a front layer so the landing gear can sit behind them
-    const gf = new Grid(W, H);
-    for (let y = 33; y <= 36; y++) { gf.set(66, y, ST[3]); gf.set(67, y, ST[4]); }
-    nacelle(gf, 57, 76, 38.5, 6.5, 4.5, false);
-    for (let y = 41; y <= 44; y++) { gf.set(47, y, ST[3]); gf.set(48, y, ST[4]); }
-    nacelle(gf, 38, 56, 46, 6, 4.2, false);
-    // gold-ish dither on belly/nose shadows for volume
+    fillPoly(g, [[50, 48.7], [44, 49.3], [41.5, 41], [46, 40.5]], (x, y) => g.set(x, y, y < 44 ? RD[1] : y < 47 ? RD[2] : RD[3]));
+    g.set(46, 40, '#ffffff'); g.set(45, 41, RD[0]);
+    // ---- near engines + pylons on the front layer (gear sits behind them)
+    for (const [px, y0, y1] of [[82, 34, 36], [66, 41, 43]]) for (let y = y0; y <= y1; y++) { gf.set(px, y, ST[3]); gf.set(px + 1, y, ST[3]); gf.set(px + 2, y, ST[4]); }
+    nacelle(gf, 90, 39.5, false);
+    nacelle(gf, 74, 46.5, false);
     return {
       canvas: g.render(), front: gf.render(), W, H,
-      pivotX: 64, belly: 34.5,
-      engines: [[57, 38.5], [38, 46], [56, 24], [40, 20.5]],
-      nose: [121, 31],
-      gear: { nose: [106, 33], mains: [[62, 34], [70, 34]] }
+      pivotX: 100, ground: 45,
+      engines: [[72, 39.5], [56, 46.5], [72, 19], [56, 12]],     // exhaust ends: near inner, near outer, far inner, far outer
+      nose: [NOSE, 28],
+      gear: { nose: [131, 31.5], wing: [107, 33.5], centre: [94, 33.5] },
+      beacons: { top: [86, 19], belly: [100, 32], tail: [2, 23.5], wingtip: [44, 48.5] }
     };
   }
   // gear overlay for retraction amount gr (0 = down, 1 = up); returns a canvas the size of the base
@@ -377,20 +404,22 @@
     x.drawImage(base.canvas, 0, 0);
     if (gr >= 0.97) { x.drawImage(base.front, 0, 0); return c; }
     const g = new Grid(base.W, base.H);
-    const leg = (ax, ay, len, swing, wheels) => {
-      const a = gr * swing, L = len * (1 - 0.35 * gr);
-      const ex = ax + Math.sin(a) * L, ey = ay + Math.cos(a) * L;
-      line(g, ax, ay, ex, ey, ST[1]); line(g, ax + 1, ay, ex + 1, ey, ST[2]); line(g, ax + 2, ay, ex + 2, ey, ST[4]);
-      const bx = Math.cos(a), by = -Math.sin(a);
-      for (const o of wheels) {
-        const wx = ex + bx * o, wy = ey + by * o + 1.5;
-        for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const d = Math.hypot(i, j); if (d <= 3.1) g.set(Math.round(wx + i), Math.round(wy + j), d < 1.2 ? '#aab6da' : d < 2.1 ? '#2a3358' : '#141a33'); }
-        g.set(Math.round(wx - 2), Math.round(wy - 2), '#55608a'); g.set(Math.round(wx - 1), Math.round(wy - 3), '#55608a');
-      }
+    const wheel = (wx, wy, r, back) => {
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d <= r + 0.3) g.set(Math.round(wx + i), Math.round(wy + j), back ? '#0e1436' : d < 1 ? '#c8d3f2' : d < r - 0.6 ? '#1a2147' : '#5a6696'); }
+      if (!back) { g.set(Math.round(wx - 1), Math.round(wy - r + 0.5), '#55608a'); g.set(Math.round(wx - r + 0.5), Math.round(wy - 1), '#3a4570'); }
     };
-    leg(base.gear.mains[0][0], base.gear.mains[0][1], 10, 1.45, [-3, 3]);
-    leg(base.gear.mains[1][0], base.gear.mains[1][1], 10, 1.45, [-3, 3]);
-    leg(base.gear.nose[0], base.gear.nose[1], 8, -1.45, [0]);
+    const leg = (ax, ay, len, swing, wheels, r, rows) => {
+      const a = gr * swing, L = len * (1 - 0.4 * gr);
+      const ex = ax + Math.sin(a) * L, ey = ay + Math.cos(a) * L;
+      line(g, ax, ay, ex, ey, ST[1]); line(g, ax + 1, ay, ex + 1, ey, ST[3]); line(g, ax - 1, ay, ex - 1, ey, ST[0]);
+      const bx = Math.cos(a), by = -Math.sin(a);
+      if (rows > 1) for (const o of wheels) wheel(ex + bx * o + 1.5, ey + by * o - 1 + 1, r, true);       // second row of the bogie behind the first
+      line(g, ex + bx * wheels[0], ey + by * wheels[0] + 1, ex + bx * wheels[wheels.length - 1], ey + by * wheels[wheels.length - 1] + 1, ST[3]);   // bogie beam
+      for (const o of wheels) wheel(ex + bx * o, ey + by * o + 1, r, false);
+    };
+    leg(base.gear.centre[0], base.gear.centre[1], 8.5, 1.3, [-3, 3], 2, 2);
+    leg(base.gear.wing[0], base.gear.wing[1], 8.5, 1.3, [-4, 4], 2, 2);
+    leg(base.gear.nose[0], base.gear.nose[1], 10, 1.45, [0], 2, 2);
     x.drawImage(g.render(), 0, 0);
     x.drawImage(base.front, 0, 0);
     return c;

@@ -13,8 +13,8 @@ window.INFOSCREEN_CONFIG = {
   // Times after midnight are fine ("00:30"); the evening counts as one night.
   // Leave empty [] to hide the slide.
   program: [
-    { time: '19:45', title: 'FSLRG Awards' },
-    { time: '21:00', title: 'MDTF live on stage' },
+    { time: '19:45', title: 'FSLRG Awards · HS10' },
+    { time: '21:00', title: 'MDTF live on stage · HS11' },
     { time: '23:55', title: 'Program ends' }
   ],
 
@@ -44,11 +44,20 @@ window.INFOSCREEN_CONFIG = {
 
   // MDTF countdown mode: counts down to this time (the artist takes the stage), the plane takes off, then the on-stage screen
   // stays on for 'minutes' minutes and falls back to normal.
-  mdtf: { time: '21:00', minutes: 120 },
+  // leadMinutes: the T-minus reaches zero this many minutes BEFORE the start time ("Head to HS11 now" until then),
+  // so people can walk to the room. 0 = zero exactly at the start.
+  mdtf: { time: '21:00', minutes: 120, leadMinutes: 2 },
 
   // Awards countdown mode: counts down to this time, flips to "live" by itself
   // and falls back to normal 'minutes' minutes later.
-  awards: { time: '19:45', minutes: 20 },
+  awards: { time: '19:45', minutes: 20, leadMinutes: 2 },
+
+  // MDTF's trumpet meme: he picks up the trumpet and plays a few bars. first = seconds after the on-stage screen appears,
+  // then every min..max seconds.
+  trumpet: { first: 8, min: 30, max: 60 },
+
+  // Rooms (shown on the countdowns, the live screens, the party slide and the program)
+  rooms: { awards: 'HS10', karaoke: 'HS10', mdtf: 'HS11', party: 'HS11' },
 
   // Rotating info panel (bottom left)
   slideSeconds: 12,
@@ -94,23 +103,26 @@ window.INFOSCREEN_CONFIG = {
     ],
     // Which show mode is on at which simulated time (the live screen takes it from the control page instead)
     schedule: [
-      { from: '19:30', to: '20:05', mode: 'countdown' },   // counts down to 19:45, then Awards live
+      { from: '19:30', to: '20:05', mode: 'countdown' },   // T-0 at 19:43, go to HS10, Awards live at 19:45
       { from: '20:05', to: '20:45', mode: 'dj' },
-      { from: '20:45', to: '23:00', mode: 'mdtfcount' },   // counts down to 21:00, takes off, then MDTF is on stage
+      { from: '20:45', to: '23:00', mode: 'mdtfcount' },   // T-0 at 20:58, go to HS11, MDTF on stage at 21:00
       { from: '23:00', to: '23:55', mode: 'dj' }
     ],
     // Slow-motion around every mode switch so the changes are easy to see (preset 'switch' = ~x2.5 for about 25 s either side,
     // 'zero' = ~real time around T-0 of a countdown). Only the demo does this; the real screen runs at real time.
     slow: [
       { at: '19:30', preset: 'switch' },    // normal -> Awards countdown
-      { at: '19:45', preset: 'zero' },      // T-0: rocket lifts off, Awards go live
+      { at: '19:43', preset: 'zero' },      // T-0 (2 min early): rocket lifts off, then "Head to HS10 now"
+      { at: '19:45', preset: 'live' },      // Awards go live
       { at: '20:05', preset: 'switch' },    // Awards -> DJ
       { at: '20:45', preset: 'switch' },    // DJ -> MDTF countdown
-      { at: '21:00', preset: 'zero' },      // T-0: the A340 takes off, MDTF takes the stage
+      { at: '20:58', preset: 'zero' },      // T-0 (2 min early): the A340 takes off, then "Head to HS11 now"
+      { at: '21:00', preset: 'live' },      // MDTF takes the stage
       { at: '23:00', preset: 'switch' }     // MDTF -> DJ
     ],
     uBahn: true,
     slideSeconds: 5,
+    trumpet: { first: 5, min: 30, max: 60 },
     events: { timing: { sleigh: [28, 12], rocket: [42, 12] }, firstSleigh: 4, firstRocket: 14 }
   }
 };

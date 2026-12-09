@@ -243,7 +243,6 @@ body.takeover .hero { opacity: 1; visibility: visible; transform: none; transiti
 
 .k-countdown .h-kick { position: absolute; left: 260px; top: 36px; font-family: 'Silk'; font-size: 24px; letter-spacing: 4px; color: var(--gold); text-transform: uppercase; }
 .k-countdown .h-tm { position: absolute; left: 260px; top: 76px; font-family: 'Silk'; font-weight: 700; font-size: 34px; letter-spacing: 6px; color: var(--ice); text-transform: uppercase; }
-.k-countdown .h-tm.red { color: #ff7b84; }
 .k-countdown .h-title { left: 260px; right: 24px; text-align: left; top: 388px; font-size: 50px; text-shadow: 0 4px 0 #6b3a2a; }
 .h-check { position: absolute; left: 260px; right: 28px; top: 508px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; font-size: 27px; }
 .h-check li { display: flex; justify-content: space-between; align-items: center; color: var(--muted); border-bottom: 4px dotted #1f2b5e; padding-bottom: 6px; }
@@ -253,10 +252,23 @@ body.takeover .hero { opacity: 1; visibility: visible; transform: none; transiti
 
 .k-mdtfcount .h-kick { position: absolute; left: 0; right: 0; top: 24px; text-align: center; font-family: 'Silk'; font-size: 24px; letter-spacing: 4px; color: var(--gold); text-transform: uppercase; }
 .k-mdtfcount .h-tm { position: absolute; left: 0; right: 0; top: 60px; text-align: center; font-family: 'Silk'; font-weight: 700; font-size: 32px; letter-spacing: 6px; color: var(--ice); text-transform: uppercase; }
-.k-mdtfcount .h-tm.red { color: #ff7b84; }
-.k-mdtfcount .h-title { top: 334px; font-size: 38px; text-shadow: 0 4px 0 #6b3a2a; }
+.k-mdtfcount .h-title { top: 330px; font-size: 38px; text-shadow: 0 4px 0 #6b3a2a; }
 .k-mdtf .h-live { top: 22px; }
 .k-mdtf .h-sub { top: 498px; font-size: 38px; color: #e6ecff; }
+.k-mdtf .h-name { position: absolute; left: 0; right: 0; top: 254px; text-align: center; font-family: 'Silk'; font-weight: 700; font-size: 30px; letter-spacing: 9px; text-transform: uppercase; color: #eef2ff; text-shadow: 0 3px 0 #5b2a98, 0 6px 0 rgba(4,6,15,.55); white-space: nowrap; }
+.h-note { position: absolute; font-size: 26px; color: #b4c3ea; line-height: 1.2; white-space: nowrap; }
+.k-countdown .h-note { left: 260px; top: 450px; }
+.h-live { white-space: nowrap; width: max-content; }
+.h-live .h-rm { margin-left: 6px; padding: 4px 14px; background: rgba(0,0,0,.28); box-shadow: inset 0 -4px 0 rgba(0,0,0,.2); letter-spacing: 3px; }
+.hero-text.go.k-countdown .h-kick, .hero-text.go.k-countdown .h-room, .hero-text.go.k-countdown .h-title, .hero-text.go.k-countdown .h-gosub { left: 120px; }
+.k-mdtfcount .h-note { left: 0; right: 0; top: 338px; text-align: center; font-size: 24px; }
+/* after T-0: "Head to HSxx now" */
+.hero-text.go .h-kick { left: 0; right: 0; text-align: center; top: 24px; }
+.hero-text.go .h-room { position: absolute; left: 0; right: 0; top: 56px; text-align: center; font-weight: 700; font-size: 224px; line-height: 1; color: var(--cream); text-shadow: 0 8px 0 #6b3a2a, 0 16px 0 rgba(4,6,15,.6); letter-spacing: 6px; }
+.hero-text.go .h-title { left: 0; right: 0; top: 300px; text-align: center; font-size: 66px; text-shadow: 0 4px 0 #6b3a2a, 0 8px 0 rgba(4,6,15,.6); }
+.hero-text.go .h-gosub { position: absolute; left: 0; right: 0; top: 384px; text-align: center; font-size: 34px; color: #b4c3ea; white-space: nowrap; }
+.hero-text.go > * { animation: goin .5s steps(5) both; }
+@keyframes goin { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* departures slide down into a slim strip while a show mode is on */
 body.takeover .departures { top: 776px; height: 248px; }

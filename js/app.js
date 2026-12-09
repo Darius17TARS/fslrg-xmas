@@ -59,7 +59,8 @@
     const BIG = 1e5;
     const PRESETS = {
       switch: [[-480, BIG], [-70, 4], [-45, 2.5], [45, 2.5], [70, 4], [480, BIG]],
-      zero: [[-480, BIG], [-70, 4], [-30, 2], [-10, 1.2], [22, 1.2], [40, 2], [90, 4], [480, BIG]]
+      zero: [[-480, BIG], [-50, 6], [-22, 2], [-9, 1.2], [8, 1.2], [16, 15], [60, 15], [480, BIG]],
+      live: [[-480, BIG], [-30, 12], [-6, 12], [0, 2.5], [45, 2.5], [70, 4], [480, BIG]]
     };
     const evs = (DEMO.slow || []).map((e) => ({ t: parseHM(e.at) * 60, k: e.knots || PRESETS[e.preset] || PRESETS.switch }));
     const smooth = (u) => u * u * (3 - 2 * u);
@@ -140,7 +141,7 @@
   const DW = 6 * C, DH = 10 * C;      // 30 x 50
   const GAP = 5, COLON = C, CGAP = 6, SC = 2, SW = 6 * SC, SH = 10 * SC;
   const MAIN_W = DW * 4 + GAP * 2 + CGAP * 2 + COLON;
-  const CLK_W = MAIN_W + 6 + SW * 2 + 3, CLK_H = DH + 4 + 8 + 2;
+  const CLK_W = MAIN_W + 6 + SW * 2 + 3, CLK_H = DH + 4;
   clk.width = CLK_W; clk.height = CLK_H;
   clk.style.width = CLK_W * ART + 'px'; clk.style.height = CLK_H * ART + 'px';
 
@@ -243,13 +244,6 @@
     const SF = ['#8299d4', '#6a80bd'], SE = [[1, '#1f2b5e']];
     const sm = (ch) => cachedGlyph('s' + ch, SMASKS[ch], SF, SE, null);
     cx.drawImage(sm(ss[0]), x, DH - SH); cx.drawImage(sm(ss[1]), x + SW + 3, DH - SH);
-    // seconds bar: 30 dashes, one per two seconds
-    const by = DH + 6;
-    for (let i = 0; i < 30; i++) {
-      const lit = s >= i * 2 + 2 ? 2 : s >= i * 2 + 1 ? 1 : 0;
-      cx.fillStyle = lit === 2 ? '#ffc85a' : lit === 1 ? '#8a6a3a' : '#1c2752';
-      cx.fillRect(i * 5, by, 4, 2);
-    }
   }
 
   const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -487,7 +481,8 @@
   ];
   function djSlide() {
     const s = el('div', 'slide dj'); s.dataset.k = 'dj';
-    s.append(kicker('DJ / Karaoke', 'disco', 4), el('div', 's-title', 'Party time!'), el('div', 's-text', 'The dance floor is open. Enjoy the music!'));
+    const RM = CFG.rooms || {};
+    s.append(kicker('DJ / Karaoke', 'disco', 4), el('div', 's-title', 'Party time!'), el('div', 's-text', RM.party ? 'Dance floor in ' + RM.party + (RM.karaoke ? ' · Karaoke in ' + RM.karaoke : '') : 'The dance floor is open. Enjoy the music!'));
     return s;
   }
   let slideDJ = false;
@@ -528,15 +523,19 @@
     return 'normal';
   }
   const MD = CFG.mdtf || { time: '21:00', minutes: 120 };
-  const AFTER = { countdown: 3.4, mdtfcount: 4.8 };     // seconds after T-0 for the liftoff / takeoff before the live screen takes over
+  const AFTER = { countdown: 3.4, mdtfcount: 4.8 };     // seconds after T-0 for the liftoff / takeoff animation
+  // The countdown reaches T-0 'leadMinutes' (default 2) BEFORE the start time so people can walk to the room:
+  // T-0 -> liftoff / takeoff -> "Head to HSxx now" until the start time -> live screen.
+  const leadSec = (cfg) => (cfg.leadMinutes == null ? 2 : cfg.leadMinutes) * 60;
   function effectiveMode(now) {
-    let m = DEMO ? scheduleMode(now) : modeSrc, remaining = null;
+    let m = DEMO ? scheduleMode(now) : modeSrc, remaining = null, go = false, untilStart = 0;
     if (m === 'countdown' || m === 'mdtfcount') {
-      const cfg = m === 'countdown' ? AW : MD, target = parseHM(cfg.time) * 60;
-      remaining = target - now;
-      if (remaining < -AFTER[m]) { remaining = null; m = (now - target) < cfg.minutes * 60 ? (m === 'countdown' ? 'awards' : 'mdtf') : 'normal'; }
+      const cfg = m === 'countdown' ? AW : MD, start = parseHM(cfg.time) * 60, t0 = start - leadSec(cfg);
+      remaining = t0 - now; untilStart = start - now;
+      if (now >= start) { remaining = null; m = (now - start) < cfg.minutes * 60 ? (m === 'countdown' ? 'awards' : 'mdtf') : 'normal'; }
+      else if (remaining < -AFTER[m]) go = true;
     }
-    return { m, remaining };
+    return { m, remaining, go, untilStart };
   }
   if (!DEMO) {
     const pm = params.get('mode');
@@ -568,7 +567,7 @@
       drawClock(d);
       const e = effectiveMode(nightSec(d));
       window.Modes.set(e.m);
-      window.Modes.frame(dt, e.remaining);
+      window.Modes.frame(dt, e.remaining, e);
       scene.mode = e.m;
       if (nowT - lastTick > 250) {
         lastTick = nowT;

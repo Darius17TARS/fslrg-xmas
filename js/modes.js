@@ -68,11 +68,12 @@
   }
 
   // ------------------------------------------------------------ helpers
-  function stars(list, tt) {
+  // soft twinkle between three tones (a star never blinks out); 'skip' = [x0, y0, x1, y1] keeps the area behind text calm
+  function stars(list, tt, skip) {
     for (const s of list) {
-      const b = 0.5 + 0.5 * Math.sin(tt * s.sp + s.ph);
-      if (b < 0.3) continue;
-      ctx.fillStyle = b > 0.8 ? '#f2f6ff' : b > 0.55 ? '#93a3cf' : '#4b5888';
+      if (skip && s.x >= skip[0] && s.x <= skip[2] && s.y >= skip[1] && s.y <= skip[3]) continue;
+      const b = 0.5 + 0.5 * Math.sin(tt * s.sp * 0.6 + s.ph);
+      ctx.fillStyle = b > 0.82 ? '#e6ecff' : b > 0.5 ? '#93a3cf' : '#4b5888';
       ctx.fillRect(s.x, s.y, 1, 1);
     }
   }
@@ -212,6 +213,55 @@
     if (on) { ctx.globalAlpha = 0.55 + 0.45 * pulse; ctx.drawImage(L.glow, ox, oy); ctx.globalAlpha = 1; ctx.drawImage(L.on, ox, oy); }
     else ctx.drawImage(L.off, ox, oy);
   }
+  // ---- the trumpet routine (MDTF's meme): idle -> reach -> lift -> play -> lower -> back to the decks
+  const TRP = (CFG.trumpet || {}), TRQ = new URLSearchParams(location.search).get('trumpet');
+  const smooth = (u) => u * u * (3 - 2 * u);
+  function trState(tt) {
+    const T = bg.tr || (bg.tr = { next: TRQ ? 3 : (TRP.first != null ? TRP.first : 8), notes: [], nt: 0 }), P = 6;
+    const e = tt - T.next, o = { reach: 0, k: 0, play: false };
+    if (e < 0) return o;
+    if (e < 0.5) o.reach = smooth(e / 0.5);
+    else if (e < 1.2) { o.reach = 1; o.k = smooth((e - 0.5) / 0.7); }
+    else if (e < 1.2 + P) { o.reach = 1; o.k = 1; o.play = true; }
+    else if (e < 1.9 + P) { o.reach = 1; o.k = 1 - smooth((e - 1.2 - P) / 0.7); }
+    else if (e < 2.4 + P) o.reach = 1 - smooth((e - 1.9 - P) / 0.5);
+    else T.next = tt + (TRP.min || 30) + R() * ((TRP.max || 60) - (TRP.min || 30));
+    return o;
+  }
+  function trumpetPos(tr) {
+    const k = tr.k;
+    return { x: Math.round(lerp(163, 131, k)), y: Math.round(lerp(91, 80, k)), slope: 0.1 * k };
+  }
+  function trumpet(ox, oy, slope) {
+    const Y = (x) => Math.round(oy - slope * x);
+    fr(ox, Y(0), 2, 2, '#c8d3f2'); fr(ox, Y(0), 1, 1, '#ffffff');
+    for (let x = 2; x <= 18; x++) { const y = Y(x); fr(ox + x, y, 1, 1, '#ffe08a'); fr(ox + x, y + 1, 1, 1, '#c4752e'); }
+    for (let x = 4; x <= 15; x++) fr(ox + x, Y(x) + 4, 1, 1, '#d9922e');
+    fr(ox + 4, Y(4) + 2, 1, 3, '#ffc85a'); fr(ox + 15, Y(15) + 2, 1, 3, '#d9922e');
+    for (const vx of [9, 11, 13]) { const y = Y(vx); fr(ox + vx, y - 3, 1, 3, '#ffd27a'); fr(ox + vx, y - 4, 1, 1, '#ffffff'); fr(ox + vx, y + 2, 1, 1, '#8e5a1e'); }
+    for (let i = 0; i < 7; i++) {
+      const x = 17 + i, h = 2 + i, y0 = Math.round(Y(x) + 0.5 - h / 2);
+      for (let j = 0; j < h; j++) fr(ox + x, y0 + j, 1, 1, j === 0 ? '#fff0b8' : j < h / 2 ? '#ffd27a' : j < h - 1 ? '#e0a040' : '#9a5a1e');
+      if (i === 6) { fr(ox + x, y0, 1, h, '#fff0b8'); fr(ox + x, y0 + h - 1, 1, 1, '#d9922e'); }
+    }
+  }
+  const NOTE_C = ['#fff0b8', '#7ff0ff', '#ff9ad8', '#a9f0b0'];
+  function trumpetFx(dt, tt, tp, beat) {
+    const T = bg.tr, bx = tp.x + 24, by = Math.round(tp.y - tp.slope * 24) + 1;
+    T.nt -= dt;
+    if (T.nt <= 0) { T.nt = 0.32 + R() * 0.2; T.notes.push({ x: bx + 1, y: by - 2, vx: 7 + R() * 6, vy: -(6 + R() * 5), age: 0, life: 2.4, c: NOTE_C[(R() * 4) | 0], type: R() < 0.35 ? 1 : 0, ph: R() * 6 }); }
+    for (let i = 0; i < 2; i++) { const p = ((tt * 1.6 + i * 0.5) % 1), x = bx + 3 + Math.round(p * 9); ctx.globalAlpha = 0.55 * (1 - p); fr(x, by - 3 - (p > 0.5 ? 1 : 0), 1, 6 + (p > 0.5 ? 2 : 0), '#fff0b8'); }
+    ctx.globalAlpha = 0.25 + 0.15 * beat; disc(bx - 1, by, 4, '#ffc85a'); ctx.globalAlpha = 1;
+    for (let i = T.notes.length - 1; i >= 0; i--) {
+      const n = T.notes[i]; n.age += dt;
+      if (n.age > n.life) { T.notes.splice(i, 1); continue; }
+      n.x += n.vx * dt; n.y += n.vy * dt; n.vx *= 1 - 0.1 * dt;
+      const px = Math.round(n.x + Math.sin(n.age * 4 + n.ph) * 2), py = Math.round(n.y), fade = n.age > n.life - 0.7;
+      const put = (dx, dy) => { if (fade && bay(px + dx, py + dy) > (n.life - n.age) / 0.7) return; ctx.fillStyle = n.c; ctx.fillRect(px + dx, py + dy, 1, 1); };
+      if (n.type === 0) { for (let j = 0; j < 6; j++) put(3, j); put(1, 6); put(2, 6); put(3, 6); put(1, 5); put(2, 5); put(4, 0); put(5, 1); put(5, 2); }
+      else { for (let j = 0; j < 6; j++) { put(1, j); put(6, j); } for (let x = 1; x <= 6; x++) { put(x, 0); put(x, 1); } for (const x of [-1, 4]) { put(x + 1, 6); put(x + 2, 6); put(x + 1, 5); put(x + 2, 5); } }
+    }
+  }
   function mdtfFrame(dt, tt) {
     ctx.drawImage(bg.back, 0, 0);
     stars(bg.mStars, tt);
@@ -251,23 +301,33 @@
       const col = BEAMC[(i + Math.floor(tt / 3)) % BEAMC.length], sw = Math.sin(tt * (0.7 + i * 0.13) + i * 1.7), tx = lx + (i < 2 ? 20 : -20) + sw * 46;
       ctx.globalAlpha = 0.16 + 0.1 * beat; fr(tx - 14, 127, 28, 1, col); ctx.globalAlpha = 0.1; fr(tx - 22, 128, 44, 1, col); ctx.globalAlpha = 1;
     });
-    // DJ: head, torso, arms (scratching)
-    const bob = beat > 0.6 ? 1 : 0, rimA = BEAMC[(Math.floor(tt / 3)) % BEAMC.length], rimB = BEAMC[(Math.floor(tt / 3) + 1) % BEAMC.length];
-    for (let y = 79; y <= 101; y++) {
-      const hw = Math.round(13.5 - (y - 79) * 0.2 + (y < 83 ? -((83 - y) * 1.2) : 0));
-      fr(127 - hw, y + bob, hw * 2 + 1, 1, y < 90 ? '#1a2147' : '#141a33');
+    // DJ (light skin): head, torso, arms; every 30-60 s he grabs his trumpet (meme) and plays a few bars
+    const tr = trState(tt), playing = tr.play;
+    const bob = playing ? (Math.floor(tt * 4.4) % 2) : (beat > 0.6 ? 1 : 0), rimA = BEAMC[(Math.floor(tt / 3)) % BEAMC.length], rimB = BEAMC[(Math.floor(tt / 3) + 1) % BEAMC.length];
+    const SK = ['#ffe2c8', '#f1c7a5', '#d9a07c', '#b9805f'];
+    for (let y = 86; y <= 101; y++) {
+      const hw = Math.round(13 - (y - 86) * 0.1 - (y < 89 ? (89 - y) * 1.7 : 0));
+      fr(127 - hw, y + bob, hw * 2 + 1, 1, y < 94 ? '#232d5c' : '#171e42');
       fr(127 - hw, y + bob, 1, 1, rimA); fr(127 + hw, y + bob, 1, 1, rimB);
     }
-    fr(124, 77 + bob, 7, 3, '#141a33');                                       // neck / collar
-    disc(127, 71 + bob, 4, '#8a5a47'); disc(126, 70 + bob, 3, '#c98663'); fr(125, 72 + bob, 5, 1, '#8a5a47');
-    fr(123, 67 + bob, 9, 2, '#141a33'); fr(124, 66 + bob, 7, 1, '#141a33');   // cap
-    fr(122, 68 + bob, 11, 1, '#e8434f');                                      // headphone band
-    fr(121, 69 + bob, 2, 5, '#e8434f'); fr(132, 69 + bob, 2, 5, '#9e2236'); fr(121, 69 + bob, 1, 1, '#ff7b84');
+    fr(124, 84 + bob, 7, 3, SK[2]); fr(124, 84 + bob, 7, 1, SK[3]);                    // neck
+    fr(123, 86 + bob, 9, 1, '#f4f8ff'); fr(125, 87 + bob, 5, 1, '#c8d3f2');            // shirt collar
+    const hy = 78 + bob;
+    disc(127, hy, 4, SK[2]); disc(126, hy - 1, 3, SK[1]); fr(124, hy - 2, 2, 1, SK[0]); fr(125, hy + 2, 5, 1, SK[2]);
+    if (playing) { fr(122, hy + 1, 1, 2, SK[1]); fr(132, hy + 1, 1, 2, SK[2]); fr(124, hy, 2, 1, '#3a2a2a'); fr(128, hy, 2, 1, '#3a2a2a'); }   // puffed cheeks, closed eyes
+    else { fr(124, hy, 1, 2, '#2a2230'); fr(129, hy, 1, 2, '#2a2230'); fr(126, hy + 2, 3, 1, '#b8685a'); }
+    fr(123, hy - 5, 9, 2, '#141a33'); fr(124, hy - 6, 7, 1, '#141a33'); fr(122, hy - 3, 12, 1, '#0b1030');   // cap with brim
+    fr(122, hy - 4, 11, 1, '#e8434f');                                                  // headphone band
+    fr(121, hy - 3, 2, 5, '#e8434f'); fr(132, hy - 3, 2, 5, '#9e2236'); fr(121, hy - 3, 1, 1, '#ff7b84');
     const sw = Math.round(Math.sin(tt * 6.3) * 3), sw2 = Math.round(Math.sin(tt * 5.1 + 1) * 2);
-    // left arm to the left deck (scratch), right arm to the mixer / right deck
-    thick(116, 82 + bob, 108, 91, '#1a2147', 3); thick(108, 91, 97 + sw, 99, '#1a2147', 3); fr(95 + sw, 98, 4, 3, '#c98663');
-    thick(138, 82 + bob, 146, 91, '#141a33', 3); thick(146, 91, 150 + sw2, 99, '#141a33', 3); fr(149 + sw2, 98, 4, 3, '#8a5a47');
-    fr(115, 82 + bob, 1, 3, rimA);
+    // left arm to the left deck (scratch); right arm to the right deck, or to the trumpet
+    thick(116, 89 + bob, 109, 94, '#232d5c', 3); thick(109, 94, 97 + sw, 99, '#232d5c', 3); fr(95 + sw, 98, 4, 3, SK[1]);
+    const dkx = 150 + sw2, dky = 99, tp = trumpetPos(tr), vx = tp.x + 11, vy = tp.y + 3;
+    const hx = Math.round(lerp(dkx, vx, tr.reach)), hyy = Math.round(lerp(dky, vy, tr.reach));
+    const ex = Math.round((138 + hx) / 2 + 3), ey = Math.round((89 + bob + hyy) / 2 + 3);
+    thick(138, 89 + bob, ex, ey, '#171e42', 3); thick(ex, ey, hx, hyy, '#171e42', 3);
+    fr(115, 89 + bob, 1, 3, rimA);
+    if (tr.reach < 0.05) fr(hx - 1, hyy - 1, 4, 3, SK[2]);
     // decks on the table
     for (const dxc of [97, 157]) {
       fr(dxc - 18, 96, 36, 5, '#222b50'); fr(dxc - 18, 96, 36, 1, '#55608a'); fr(dxc - 18, 100, 36, 1, '#141a33');
@@ -285,6 +345,11 @@
     for (let k = 0; k < 4; k++) { fr(116 + k * 4, 97, 2, 2, '#c8d3f2'); }
     for (let k = 0; k < 2; k++) { const lv = 1 + Math.round(wall[10 + k * 12] / 16); for (let j = 0; j < 4; j++) fr(131 + k * 4, 100 - j * 1, 2, 1, j < lv ? (j > 2 ? '#e8434f' : j > 1 ? '#ffc85a' : '#3fbf7f') : '#141a33'); }
     fr(125 + sw2, 96, 3, 1, '#ffffff');
+    if (tr.reach > 0 || tr.k > 0 || playing) {
+      trumpet(tp.x, tp.y, tp.slope);
+      fr(hx - 1, hyy - 1, 4, 3, SK[1]); fr(hx - 1, hyy + 1, 4, 1, SK[2]);
+    } else trumpet(tp.x, tp.y, 0);
+    if (playing) trumpetFx(dt, tt, tp, beat);
     // LED strip along the booth front chasing in the stage colours
     for (let i = 0; i < 28; i++) { const lit = ((i + Math.floor(tt * 10)) % 7) < 3; fr(71 + i * 4, 106, 3, 2, lit ? BEAMC[(i >> 2) % 5] : '#222b50'); }
     // dust / sparkles over the crowd
@@ -384,20 +449,29 @@
     }
   }
   const ARM_Y = [27, 47, 66], ARM_AT = [14, 7, 3];
-  function countdownFrame(dt, tt, remaining) {
-    stars(bg.cStars, tt);
+  // 'Head to the room' arrows marching to the right (both countdowns, after T-0)
+  function chevrons(tt, y, x0, x1) {
+    const step = 20, off = (tt * 26) % step;
+    for (let x = x0 - step + off; x < x1; x += step) {
+      const a = cl((x - x0) / 24, 0, 1) * cl((x1 - x) / 24, 0, 1); if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      for (let k = 0; k < 9; k++) { const dx = k <= 4 ? k : 8 - k; fr(x + dx * 2, y + k, 2, 1, k % 2 ? '#ffc85a' : '#fff0b8'); fr(x + dx * 2 + 4 - 2, y + k, 1, 1, '#c4752e'); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function countdownFrame(dt, tt, remaining, go) {
+    stars(bg.cStars, tt, [62, 6, 160, 30]);
     ctx.fillStyle = '#1a2552';
     for (let y = 10; y < H; y += 12) for (let x = 76; x < W; x += 12) ctx.fillRect(x, y, 1, 1);
     const rem = remaining == null ? 600 : remaining;
-    drawDigits(rem, { C: 6, Cs: 4, dy: 10, y: 30, cx0: 78, cw: 172 });
-    progressBar(rem, 900, 74, 117, 34, 5, 4, 3);
+    if (!go) drawDigits(rem, { C: 6, Cs: 4, dy: 10, y: 34, cx0: 78, cw: 172 }); else chevrons(tt, 108, 74, 240);
     // --- pad: slab, flame trench, clamps
     ctx.fillStyle = '#16214d'; ctx.fillRect(2, PAD_TOP + 6, W - 4, 1);
     fr(2, PAD_TOP, 62, 6, '#2a3358'); fr(2, PAD_TOP, 62, 1, '#6a78ac'); fr(2, PAD_TOP + 1, 62, 1, '#4a5580'); fr(2, PAD_TOP + 5, 62, 1, '#1a2147');
     fr(13, PAD_TOP + 1, 22, 5, '#0b1030');
     for (let x = 14; x < 35; x += 3) fr(x, PAD_TOP + 2, 1, 4, '#141a33');
     // engine glow ramps up over the last 10 s
-    const I = cl((10 - rem) / 10, 0, 1) * (remaining == null ? 0 : 1);
+    const I = cl((10 - rem) / 10, 0, 1) * (remaining == null ? 0 : 1) * (go ? 0 : 1);
     if (I > 0) { ctx.globalAlpha = 0.12 + 0.55 * I; ctx.drawImage(GLOW, 24 - 39, PAD_TOP - 30); ctx.globalAlpha = 1; }
     // --- tower
     ctx.drawImage(TOWER, TW_X, TW_Y);
@@ -426,7 +500,7 @@
     if (!flying && R() < dt * 9) { const vy = RK.ventY[(R() * 2) | 0]; addPuff({ x: rx + RK.leftX - 1, y: ry + vy, vx: -(6 + R() * 8), vy: -(2 + R() * 4), r0: 1, r1: 2 + (R() * 2 | 0), life: 1.6 + R() * 1.2, ramp: 0, rise: -3 }); }
     if (!flying && R() < dt * 5) addPuff({ x: rx + RK.CX + (R() - 0.5) * 10, y: PAD_TOP + 1, vx: (R() - 0.5) * 8, vy: -(1 + R() * 3), r0: 1, r1: 3, life: 1.8, ramp: 2, rise: -2 });
     // --- ignition: flame, ground fire and smoke
-    if (remaining != null && rem <= 2.6) {
+    if (remaining != null && rem <= 2.6 && rem > -7) {
       const power = cl((2.6 - rem) / 1.2, 0.4, 1), cx = rx + RK.CX;
       if (!flying) {
         flame(cx, PAD_TOP + 1, 5, tt, 5);
@@ -446,16 +520,14 @@
       const go = rem <= +li.dataset.go;
       if (li._go !== go) { li._go = go; li.classList.toggle('go', go); li.lastChild.textContent = go ? 'GO' : 'WAIT'; }
     });
-    const tm = textEl.querySelector('.h-tm');
-    if (tm) tm.classList.toggle('red', rem <= 10);
   }
 
   // ------------------------------------------------------------ MDTF COUNTDOWN: A340 on the runway, rotating at T-0
-  let AIR = null; const airFrames = {};
-  const RWY_Y = 136, PL_X0 = 4, ROLL = 14, X_ROT = 92;
+  let AIR = null, BGJET = null; const airFrames = {};
+  const RWY_Y = 136, PL_X0 = 2, ROLL = 14, X_ROT = 40;
   function airFrame(gr) { const k = Math.round(gr * 8) / 8; return airFrames[k] || (airFrames[k] = ART.a340Frame(AIR, k)); }
-  function mdtfcountInit() { bg.pStars = makeStars(46, 31); AIR = ART.get('a340'); bg.apron = bakeApron(); }
-  // distant airport: hills, terminal, control tower and floodlight masts (baked once, behind the plane)
+  function mdtfcountInit() { bg.pStars = makeStars(46, 31); AIR = ART.get('a340'); bg.apron = bakeApron(); BGJET = bakeBgJet(); }
+  // distant airport: hills, terminal, control tower, floodlight masts, antenna (baked once, behind everything; the lights are live)
   function bakeApron() {
     const c = ART.mkc(W, H), x = c.getContext('2d'), r = rng(5);
     const f = (px, py, w, h, col) => { x.fillStyle = col; x.fillRect(px, py, w, h); };
@@ -463,33 +535,102 @@
     for (let px = 0; px < W; px++) { hy += (r() < 0.25 ? (r() < 0.5 ? -1 : 1) : 0); hy = cl(hy, 118, 130); f(px, hy, 1, RWY_Y - hy, '#0e1538'); if (bay(px, hy) < 0.5) f(px, hy - 1, 1, 1, '#0e1538'); }
     f(160, 120, 54, 16, '#141c48'); f(160, 120, 54, 1, '#2a3358'); f(158, 119, 58, 1, '#3a4570');
     for (let px = 163; px < 212; px += 4) { f(px, 124, 3, 2, ((px * 7) % 5 < 3) ? '#ffc85a' : '#2a3358'); f(px, 129, 3, 2, ((px * 3) % 7 < 3) ? '#ffe08a' : '#222b50'); }
+    f(172, 104, 1, 15, '#3a4570'); f(170, 112, 5, 1, '#3a4570');                 // terminal antenna
     f(224, 100, 4, 36, '#1a2147'); f(224, 100, 1, 36, '#2a3358'); f(220, 92, 12, 6, '#222b50'); f(219, 91, 14, 1, '#4a5580'); f(220, 98, 12, 1, '#141a33');
     for (let px = 221; px < 231; px += 3) f(px, 94, 2, 2, '#7ff0ff');
-    f(225, 84, 1, 7, '#55608a'); f(225, 83, 1, 1, '#ff5a66');
+    f(225, 84, 1, 7, '#55608a');
     for (const mx of [140, 244]) { f(mx, 104, 1, 32, '#2a3358'); f(mx - 3, 102, 7, 2, '#3a4570'); for (let k = 0; k < 3; k++) f(mx - 3 + k * 3, 104, 1, 1, '#fff0b8'); }
+    f(104, 112, 1, 22, '#2a3358'); f(102, 114, 5, 1, '#2a3358');                 // far antenna (clear of the climb-out)
+    f(198, 117, 1, 19, '#9aa7cc');                                                  // windsock pole
     for (let px = 130; px < 250; px++) for (let y = 132; y < RWY_Y; y++) if (bay(px, y) < 0.12) f(px, y, 1, 1, '#3a3350');
     return c;
   }
-  function planeState(rem) {
-    if (rem == null) return { x: PL_X0, h: 0, pitch: 0, gr: 0, roll: 0, air: false, u: 0 };
-    if (rem > ROLL) return { x: PL_X0, h: 0, pitch: 0, gr: 0, roll: 0, air: false, u: 0 };
-    if (rem > 0) { const u = ROLL - rem, a = (X_ROT - PL_X0) * 2 / (ROLL * ROLL); return { x: PL_X0 + 0.5 * a * u * u, h: 0, pitch: 0, gr: 0, roll: a * u, air: false, u: 0 }; }
-    const u = -rem, v0 = (X_ROT - PL_X0) * 2 / ROLL, a2 = 15;
-    const x = X_ROT + v0 * u + 0.5 * a2 * u * u;
-    const pitch = 0.2 * cl(u / 1.1, 0, 1) * (1 - 0.15 * cl((u - 2.5) / 2, 0, 1));
-    const lift = cl((u - 0.65) / 3.6, 0, 1.2);
-    return { x, h: 20 * Math.pow(lift, 1.5), pitch, gr: cl((u - 1.5) / 1.5, 0, 1), roll: v0 + a2 * u, air: u > 0.65, u };
+  // a small narrow-body taxiing in the distance (nose to the left), 34 x 13
+  function bakeBgJet() {
+    const g = new ART.Grid(34, 13);
+    const body = [ART.WH[0], ART.WH[1], ART.WH[2], ART.WH[3]];
+    for (let x = 1; x <= 31; x++) {
+      const e = x < 4 ? 4 - x : x > 28 ? (x - 28) : 0;
+      for (let j = 0; j < 4; j++) { if (j === 0 && e) continue; g.set(x, 6 + j - (x > 28 ? Math.round((x - 28) * 0.7) : 0), body[j]); }
+    }
+    for (let x = 3; x <= 27; x += 2) g.set(x, 7, '#6a78ac');                          // windows
+    g.set(1, 7, '#64a0e0'); g.set(2, 7, '#64a0e0');
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 6 - y * 0.5; x++) g.set(27 + x - Math.round(y * 0.0) + Math.round(y * 0.8), 5 - y, y < 2 ? ART.RD[1] : ART.RD[2]); // fin
+    for (let x = 12; x <= 20; x++) g.set(x, 10, body[3]); for (let x = 14; x <= 19; x++) g.set(x, 11, ART.ST[3]);  // wing
+    g.set(12, 11, ART.ST[4]); g.set(13, 11, ART.ST[4]); g.set(13, 12, ART.ST[5]);        // engine
+    g.set(5, 10, '#222b50'); g.set(5, 11, '#141a33'); g.set(17, 12, '#141a33'); g.set(18, 12, '#141a33');
+    return g.render();
   }
-  function mdtfcountFrame(dt, tt, remaining) {
-    stars(bg.pStars, tt);
-    const rem = remaining == null ? 600 : remaining;
+  function planeState(rem) {
+    if (rem == null || rem > ROLL) return { x: PL_X0, h: 0, pitch: 0, gr: 0, roll: 0, air: false, u: 0 };
+    if (rem > 0) { const u = ROLL - rem, a = (X_ROT - PL_X0) * 2 / (ROLL * ROLL); return { x: PL_X0 + 0.5 * a * u * u, h: 0, pitch: 0, gr: 0, roll: a * u, air: false, u: 0 }; }
+    const u = -rem, v0 = (X_ROT - PL_X0) * 2 / ROLL, a2 = 24;
+    const x = X_ROT + v0 * u + 0.5 * a2 * u * u;
+    const pitch = 0.2 * cl(u / 1.1, 0, 1) * (1 - 0.1 * cl((u - 2.5) / 2, 0, 1));
+    const lift = cl((u - 0.65) / 2.6, 0, 1.4);
+    return { x, h: 36 * Math.pow(lift, 1.4), pitch, gr: cl((u - 1.5) / 1.2, 0, 1), roll: v0 + a2 * u, air: u > 0.65, u };
+  }
+  // follow-me car (pointing right) and baggage tug with two carts
+  function followMe(x, y, dir, tt) {
+    const f = (dx, dy, w, h, c) => { const px = dir > 0 ? x + dx : x + 9 - dx - w + 1; fr(px, y + dy, w, h, c); };
+    f(0, 2, 10, 3, '#ffc85a'); f(0, 2, 10, 1, '#fff0b8'); f(0, 4, 10, 1, '#c4752e');
+    f(2, 0, 5, 2, '#ffc85a'); f(3, 0, 3, 1, '#7ff0ff'); f(3, 1, 3, 1, '#3a4a7a');
+    f(2, 5, 2, 1, '#0b1030'); f(7, 5, 2, 1, '#0b1030');
+    const on = Math.floor(tt * 4) % 2; f(4, -1, 2, 1, on ? '#ffa04a' : '#7a4a1a');
+    if (on) { ctx.globalAlpha = 0.3; fr(x + 2, y - 3, 7, 3, '#ffa04a'); ctx.globalAlpha = 1; }
+    ctx.globalAlpha = 0.28; for (let i = 0; i < 6; i++) fr(dir > 0 ? x + 10 + i : x - 1 - i, y + 3, 1, 1 + (i < 3 ? 1 : 0), '#fff0b8'); ctx.globalAlpha = 1;
+  }
+  function baggage(x, y, dir) {
+    const cols = ['#e8434f', '#64a0e0', '#ffc85a', '#3fbf7f', '#c8d3f2'];
+    const f = (dx, dy, w, h, c) => { const px = dir > 0 ? x + dx : x + 27 - dx - w + 1; fr(px, y + dy, w, h, c); };
+    f(0, 1, 7, 4, '#4a5a90'); f(0, 1, 7, 1, '#7b88ad'); f(1, 0, 3, 1, '#55608a'); f(4, 0, 2, 1, '#1a2147'); f(1, 5, 2, 1, '#0b1030'); f(5, 5, 2, 1, '#0b1030');
+    for (const cx of [8, 18]) {
+      f(cx, 3, 9, 1, '#55608a'); f(cx + 1, 4, 1, 2, '#0b1030'); f(cx + 7, 4, 1, 2, '#0b1030');
+      for (let i = 0; i < 3; i++) f(cx + 1 + i * 3, 1 + (i % 2 ? 0 : 1), 2, 2 - (i % 2 ? 0 : 0), cols[(cx + i) % 5]);
+      f(cx - 1, 4, 1, 1, '#7b88ad');
+    }
+  }
+  function blinkRed(x, y, on) { fr(x, y, 1, 1, on ? '#ff5a66' : '#5a1a2a'); if (on) { ctx.globalAlpha = 0.28; fr(x - 1, y - 1, 3, 3, '#ff5a66'); ctx.globalAlpha = 1; } }
+  function mdtfcountFrame(dt, tt, remaining, go) {
+    stars(bg.pStars, tt, [36, 2, 218, 24]);
+    const rem = go ? -100 : remaining == null ? 600 : remaining;
     ctx.drawImage(bg.apron, 0, 0);
-    drawDigits(rem, { C: 5, Cs: 3, dy: 8, y: 26, mid: 127 });
+    // --- the airport lives
+    const ph = tt % 1.6;
+    // control tower: radar bar + rotating beacon (white / green flashes), tower and mast obstruction lights
+    const ra = tt * 3.2, rw = 1 + Math.round(Math.abs(Math.cos(ra)) * 5), rcx = 225 + Math.round(Math.sin(ra) * 1.5);
+    fr(rcx - rw, 89, rw * 2 + 1, 1, '#9aa7cc'); fr(rcx - rw, 88, Math.max(1, rw - 1) * 2 + 1, 1, '#55608a'); fr(225, 90, 1, 1, '#55608a');
+    const bw = ph < 0.18, bg2 = ph > 0.8 && ph < 0.98;
+    fr(224, 82, 3, 2, bw ? '#ffffff' : bg2 ? '#3fe08a' : '#3a4570');
+    if (bw || bg2) { const sweepX = bw ? -1 : 1; ctx.globalAlpha = 0.5; fr(225 - 2, 82, 5, 2, bw ? '#ffffff' : '#3fe08a'); ctx.globalAlpha = 0.18; fr(225 + sweepX * 10 - (sweepX < 0 ? 0 : 0), 82, 12, 2, bw ? '#ffffff' : '#3fe08a'); ctx.globalAlpha = 1; }
+    const ob = Math.floor(tt * 1.25) % 2 === 0;
+    blinkRed(225, 80, ob); blinkRed(140, 101, !ob); blinkRed(244, 101, !ob); blinkRed(172, 103, ob); blinkRed(172, 111, ob); blinkRed(104, 111, !ob);
+    // windsock
+    for (let i = 0; i < 5; i++) {
+      const sx = 197 - i * 3, hgt = 4 - (i > 2 ? 1 : 0) - (i > 3 ? 1 : 0), droop = Math.round(Math.sin(tt * 2.4 - i * 0.9) * 0.8 + i * 0.4);
+      fr(sx - 2, 118 + droop, 3, hgt, i % 2 ? '#f4f8ff' : '#e8434f');
+    }
+    fr(197, 117, 2, 1, '#c8d3f2');
+    // approach-light "rabbit" running towards the runway threshold, with its crossbars
+    for (let i = 0; i < 15; i++) {
+      const lx = 132 + i * 8, on = (i + Math.floor(tt * 14)) % 15 === 0, on2 = (i + Math.floor(tt * 14)) % 15 === 1;
+      if (i % 3 === 0) fr(lx - 2, 133, 5, 1, '#3a4570');
+      fr(lx, 132, 1, 1, on ? '#ffffff' : on2 ? '#c8d3f2' : '#4a5580');
+      if (on) { ctx.globalAlpha = 0.3; fr(lx - 2, 131, 5, 3, '#fff0b8'); ctx.globalAlpha = 1; }
+    }
+    // a small jet taxiing slowly in the distance
+    const jx = 280 - ((tt * 3.3 + 20) % 340);
+    ctx.globalAlpha = 0.85; ctx.drawImage(BGJET, Math.round(jx), 120); ctx.globalAlpha = 1;
+    { const jf = Math.floor(tt * 2) % 2, jx2 = Math.round(jx); fr(jx2 + 13, 11 + 120, 1, 1, '#ff5a66'); fr(jx2 + 19, 11 + 120, 1, 1, '#3fe08a'); if (jf) fr(jx2 + 31, 5 + 120, 1, 1, '#ffffff'); if ((Math.floor(tt * 3) % 4) === 0) fr(jx2 + 16, 5 + 120, 1, 1, '#ff5a66'); }
+    // service vehicles on the apron road: follow-me car, then a baggage train coming back
+    const cyc = (tt + 11) % 50;
+    if (cyc < 23) followMe(Math.round(-14 + cyc * 12.4), RWY_Y - 7, 1, tt);
+    else if (cyc >= 25 && cyc < 49) baggage(Math.round(262 - (cyc - 25) * 12.2), RWY_Y - 7, -1);
+    if (!go) drawDigits(rem, { C: 5, Cs: 3, dy: 8, y: 28, mid: 127 }); else chevrons(tt, 108, 24, 234);
     // runway
-    const scroll = remaining != null && rem <= 0 ? -rem : 0;
     fr(0, RWY_Y, W, 14, '#16214d'); fr(0, RWY_Y, W, 1, '#2a3358'); fr(0, RWY_Y + 13, W, 1, '#0b1030');
     for (let x = 0; x < W; x += 1) if (bay(x, RWY_Y + 4) < 0.18) fr(x, RWY_Y + 3 + (x * 7 % 5), 1, 1, '#1d2a5c');
-    for (let x = -((tt * 0) % 22); x < W; x += 22) fr(x, RWY_Y + 7, 12, 1, '#c8d3f2');
+    for (let x = 0; x < W; x += 22) fr(x, RWY_Y + 7, 12, 1, '#c8d3f2');
     // edge lights: chase towards the plane
     for (let x = 6, i = 0; x < W; x += 12, i++) {
       const lit = (Math.floor(tt * 6) + i) % 4 === 0;
@@ -498,30 +639,25 @@
     }
     // threshold bars + PAPI (red/white)
     for (let k = 0; k < 5; k++) fr(2 + k * 3, RWY_Y + 3, 2, 8, '#9aa7cc');
-    for (let k = 0; k < 4; k++) fr(150 + k * 7, RWY_Y + 18 - 2, 3, 2, k < 2 ? '#ff5a66' : '#f4f8ff');
-    // progress as a row of runway lights
-    progressBar(rem, 900, 36, 143, 34, 5, 4, 2);
+    for (let k = 0; k < 4; k++) fr(150 + k * 7, RWY_Y + 16, 3, 2, k < 2 ? '#ff5a66' : '#f4f8ff');
     // plane
-    const st = planeState(remaining == null ? null : rem);
-    const gx = Math.round(st.x), top = RWY_Y - 51 - Math.round(st.h);
-    const spr = airFrame(st.gr);
-    const tn = Math.tan(st.pitch), piv = AIR.pivotX;
-    const tp = (x, y) => [Math.round(gx + x), Math.round(top + y - (x - piv) * tn)];
-    // wheel dust while rolling fast, engine heat haze when spooled up
-    if (remaining != null && rem <= ROLL && !st.air && st.roll > 3 && R() < dt * (6 + st.roll * 0.5)) addPuff({ x: gx + 62 + R() * 8, y: RWY_Y - 1, vx: -(4 + R() * 6) - st.roll * 0.4, vy: -(R() * 3), r0: 1, r1: 2 + (R() * 2 | 0), life: 1.1, ramp: 2, rise: -2 });
-    if (remaining != null && rem <= ROLL) for (const [ex, ey] of AIR.engines.slice(0, 2)) { const [px, py] = tp(ex - 2, ey); if (R() < dt * 26) addPuff({ x: px, y: py, vx: -(14 + R() * 12), vy: (R() - 0.5) * 2, r0: 1, r1: 2, life: 0.55, ramp: 1, drag: 0.95 }); }
-    // contrails from all four engines once airborne
-    if (st.air) for (const [ex, ey] of AIR.engines) { if (R() < dt * 34) { const [px, py] = tp(ex - 1, ey); addPuff({ x: px, y: py, vx: -(2 + R() * 3), vy: 0.4, r0: 1, r1: 2, life: 3.4, ramp: 0, drag: 0.995 }); } }
-    drawPuffs(dt);
-    ctx.save();
-    ART.drawPitched(ctx, spr, gx, top, st.pitch, piv);
-    ctx.restore();
-    // anti-collision lights
-    const [bx, by] = tp(62, 25.5);
-    if (Math.floor(tt * 1.5) % 2) { fr(bx, by, 1, 1, '#ff5a66'); }
-    if (Math.floor(tt * 2.2) % 4 === 0) { const [sx, sy] = tp(8, 2); fr(sx, sy, 2, 1, '#ffffff'); const [wx, wy] = tp(31, 47); fr(wx, wy, 1, 1, '#ffffff'); }
-    // exhaust glow: lit nacelles
-    if (remaining != null && rem <= 2) { for (const [ex, ey] of AIR.engines.slice(0, 2)) { const [px, py] = tp(ex - 3, ey); ctx.globalAlpha = 0.5; fr(px - 1, py - 1, 3, 3, '#ffa04a'); ctx.globalAlpha = 1; } }
+    const st = planeState(go ? null : rem === 600 ? null : rem);
+    const gone = go || (remaining != null && st.x > W + 6);
+    if (!gone) {
+      const gx = Math.round(st.x), top = RWY_Y - AIR.ground - Math.round(st.h);
+      const spr = airFrame(st.gr), tn = Math.tan(st.pitch), piv = AIR.pivotX;
+      const tp = (x, y) => [Math.round(gx + x), Math.round(top + y - (x - piv) * tn)];
+      if (remaining != null && rem <= ROLL && !st.air && st.roll > 3 && R() < dt * (6 + st.roll * 0.5)) addPuff({ x: gx + 96 + R() * 10, y: RWY_Y - 1, vx: -(4 + R() * 6) - st.roll * 0.4, vy: -(R() * 3), r0: 1, r1: 2 + (R() * 2 | 0), life: 1.1, ramp: 2, rise: -2 });
+      if (remaining != null && rem <= ROLL) for (const [ex, ey] of AIR.engines.slice(0, 2)) { const [px, py] = tp(ex - 2, ey); if (R() < dt * 26) addPuff({ x: px, y: py, vx: -(14 + R() * 12), vy: (R() - 0.5) * 2, r0: 1, r1: 2, life: 0.55, ramp: 1, drag: 0.95 }); }
+      if (st.air) for (const [ex, ey] of AIR.engines) { if (R() < dt * 34) { const [px, py] = tp(ex - 1, ey); addPuff({ x: px, y: py, vx: -(2 + R() * 3), vy: 0.4, r0: 1, r1: 2, life: 3.4, ramp: 0, drag: 0.995 }); } }
+      drawPuffs(dt);
+      ART.drawPitched(ctx, spr, gx, top, st.pitch, piv);
+      // anti-collision lights
+      const B = AIR.beacons;
+      if (Math.floor(tt * 1.5) % 2) { const [bx, by] = tp(B.top[0], B.top[1]); fr(bx, by, 1, 1, '#ff5a66'); const [cx2, cy2] = tp(B.belly[0], B.belly[1]); fr(cx2, cy2, 1, 1, '#ff5a66'); }
+      if (Math.floor(tt * 2.2) % 4 === 0) { const [sx, sy] = tp(B.tail[0], B.tail[1]); fr(sx, sy, 2, 1, '#ffffff'); const [wx, wy] = tp(B.wingtip[0], B.wingtip[1]); fr(wx, wy, 1, 1, '#ffffff'); }
+      if (remaining != null && rem <= 2) { for (const [ex, ey] of AIR.engines.slice(0, 2)) { const [px, py] = tp(ex - 3, ey); ctx.globalAlpha = 0.5; fr(px - 1, py - 1, 3, 3, '#ffa04a'); ctx.globalAlpha = 1; } }
+    } else drawPuffs(dt);
   }
 
   // ------------------------------------------------------------ DJ equalizer
@@ -547,25 +683,46 @@
 
   // ------------------------------------------------------------ hero text per kind
   const T = (CFG.texts || {});
+  const RM = CFG.rooms || {};
+  const roomOf = (k) => (k === 'awards' || k === 'countdown') ? RM.awards : RM.mdtf;
+  const cfgOf = (k) => (k === 'awards' || k === 'countdown') ? (CFG.awards || {}) : (CFG.mdtf || {});
+  const ARTIST = () => CFG.artist || 'MDTF';
+  const dot = (room) => room ? ' · ' + room : '';
   function buildText(k) {
     textEl.textContent = '';
     textEl.className = 'hero-text k-' + k;
     if (k === 'awards' || k === 'mdtf') {
-      const live = mk('div', 'h-live'); live.append(mk('i'), k === 'mdtf' ? 'Live on stage' : 'Live now');
+      const live = mk('div', 'h-live'); live.append(mk('i'), k === 'mdtf' ? 'Live on stage' : 'Live now'); if (roomOf(k)) live.append(mk('b', 'h-rm', roomOf(k)));
       textEl.append(live);
-      if (k === 'awards') textEl.append(mk('div', 'h-title', 'FSLRG Awards'), mk('div', 'h-sub', 'The ceremony is on. Cheer for the winners!'));
-      else textEl.append(mk('div', 'h-sub', 'On the decks: ' + (CFG.artist || 'MDTF')));
-      textEl.setAttribute('aria-label', k === 'awards' ? 'FSLRG Awards, live now' : (CFG.artist || 'MDTF') + ', live on stage');
-    } else if (k === 'countdown') {
-      textEl.append(mk('div', 'h-kick', 'Mission control · Awards'), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the FSLRG Awards'));
-      const ul = mk('ul', 'h-check');
-      for (const [label, go] of [['Trophy polished', 720], ['Spotlights armed', 480], ['Confetti loaded', 240], ['Host on stage', 60]]) {
-        const li = mk('li'); li.dataset.go = go; li.append(mk('span', 'lbl', label), mk('b', null, 'WAIT')); ul.append(li);
-      }
-      textEl.append(ul);
-    } else if (k === 'mdtfcount') {
-      textEl.append(mk('div', 'h-kick', 'Showtime · ' + (CFG.artist || 'MDTF')), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'until ' + (CFG.artist || 'MDTF') + ' takes the stage'));
+      if (k === 'awards') textEl.append(mk('div', 'h-title', 'FSLRG Awards'), mk('div', 'h-sub', 'The ceremony is on' + (RM.awards ? ' in ' + RM.awards : '') + '. Cheer for the winners!'));
+      else textEl.append(mk('div', 'h-name', 'Mike Digs The Funk'), mk('div', 'h-sub', 'On the decks: ' + ARTIST()));
+      textEl.setAttribute('aria-label', (k === 'awards' ? 'FSLRG Awards, live now' : ARTIST() + ' (Mike Digs The Funk), live on stage') + dot(roomOf(k)));
+    } else if (k === 'countdown' || k === 'mdtfcount') {
+      const cfg = cfgOf(k), lead = cfg.leadMinutes == null ? 2 : cfg.leadMinutes, rm = roomOf(k);
+      const note = rm && lead > 0 ? 'At zero, head to ' + rm + ' · ' + (k === 'countdown' ? 'starts ' : 'show starts ') + cfg.time : (cfg.time ? 'Starts ' + cfg.time : '');
+      if (k === 'countdown') {
+        textEl.append(mk('div', 'h-kick', 'Mission control · Awards' + dot(rm)), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the FSLRG Awards'), mk('div', 'h-note', note));
+        const ul = mk('ul', 'h-check');
+        for (const [label, go] of [['Trophy polished', 720], ['Spotlights armed', 480], ['Confetti loaded', 240], ['Host on stage', 90]]) {
+          const li = mk('li'); li.dataset.go = go; li.append(mk('span', 'lbl', label), mk('b', null, 'WAIT')); ul.append(li);
+        }
+        textEl.append(ul);
+      } else textEl.append(mk('div', 'h-kick', 'Showtime · ' + ARTIST() + dot(rm)), mk('div', 'h-tm', rm && lead > 0 ? 'T-minus · head to ' + rm + ' at zero' : 'T-minus'), mk('div', 'h-title', 'until ' + ARTIST() + ' takes the stage'));
     }
+  }
+  // after T-0 (and the liftoff / takeoff): "Head to HSxx now" until the start time
+  let goSub = null, goSubTxt = '';
+  function buildGo(k) {
+    const rm = roomOf(k) || 'the room';
+    textEl.textContent = '';
+    textEl.className = 'hero-text k-' + k + ' go';
+    goSub = mk('div', 'h-gosub'); goSubTxt = '';
+    textEl.append(mk('div', 'h-kick', k === 'countdown' ? 'Mission control · Awards' : 'Showtime · ' + ARTIST()), mk('div', 'h-room', rm), mk('div', 'h-title', 'Head to ' + rm + ' now'), goSub);
+    textEl.dataset.go = '1';
+  }
+  function updateGo(k, untilStart) {
+    const s = (k === 'countdown' ? 'The FSLRG Awards start' : ARTIST() + ' takes the stage') + ' in ' + fmtRemaining(untilStart);
+    if (s !== goSubTxt) { goSubTxt = s; goSub.textContent = s; }
   }
 
   // ------------------------------------------------------------ public API
@@ -580,6 +737,7 @@
     if (TAKEOVER[k]) { drawKind = k; clearTimeout(hideTimer); }
     else if (wasVisible) { clearTimeout(hideTimer); hideTimer = setTimeout(() => { drawKind = null; ctx.clearRect(0, 0, W, H); }, 1100); }
     if (TAKEOVER[k]) {
+      textEl.dataset.go = ''; bg.tr = null;
       buildText(k);
       if (k === 'awards') awardsEnter();
       if (k === 'awards' || k === 'mdtf') { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); }
@@ -597,7 +755,7 @@
     }
     pending = null; enter(k);
   }
-  function frame(dt, remaining) {
+  function frame(dt, remaining, info) {
     t += dt; heroT += dt;
     if (pending !== null && performance.now() >= swapAt) { const k = pending; pending = null; enter(k); }
     eq.style.opacity = body.dataset.mode === 'dj' ? '1' : '0';
@@ -606,8 +764,14 @@
     ctx.clearRect(0, 0, W, H);
     if (drawKind === 'awards') awardsFrame(dt, heroT);
     else if (drawKind === 'mdtf') mdtfFrame(dt, heroT);
-    else if (drawKind === 'countdown') { countdownFrame(dt, heroT, remaining); updateChecklist(remaining == null ? 600 : remaining); }
-    else if (drawKind === 'mdtfcount') { mdtfcountFrame(dt, heroT, remaining); const tm = textEl.querySelector('.h-tm'); if (tm) tm.classList.toggle('red', (remaining == null ? 600 : remaining) <= 10); }
+    else if (drawKind === 'countdown' || drawKind === 'mdtfcount') {
+      const go = !!(info && info.go) && kind === drawKind && pending === null;
+      if (go && textEl.dataset.go !== '1') buildGo(drawKind);
+      else if (!go && textEl.dataset.go === '1') { buildText(drawKind); textEl.dataset.go = ''; }
+      if (drawKind === 'countdown') { countdownFrame(dt, heroT, remaining, go); if (!go) updateChecklist(remaining == null ? 600 : remaining); }
+      else mdtfcountFrame(dt, heroT, remaining, go);
+      if (go) updateGo(drawKind, info.untilStart);
+    }
   }
   function init() {
     hero = $('hero'); cv = $('heroArt'); body = document.body; textEl = $('heroText'); eq = $('eq'); flashEl = $('flash'); wrap = $('heroBody');
