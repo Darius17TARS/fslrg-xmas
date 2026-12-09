@@ -391,35 +391,83 @@
     nacelle(gf, 74, 46.5, false);
     return {
       canvas: g.render(), front: gf.render(), W, H,
-      pivotX: 100, ground: 45,
+      pivotX: 110, ground: 45,
       engines: [[72, 39.5], [56, 46.5], [72, 19], [56, 12]],     // exhaust ends: near inner, near outer, far inner, far outer
       nose: [NOSE, 28],
-      gear: { nose: [131, 31.5], wing: [107, 33.5], centre: [94, 33.5] },
+      gear: { nose: [131, 31.5], wing: [110, 33.5], centre: [95, 33.5] },
       beacons: { top: [86, 19], belly: [100, 32], tail: [2, 23.5], wingtip: [44, 48.5] }
     };
   }
-  // gear overlay for retraction amount gr (0 = down, 1 = up); returns a canvas the size of the base
+  // gear overlay for retraction amount gr (0 = down, 1 = up).
+  // Scale: 1 px ~ 0.45 m. A340 main wheels are ~1.4 m (a 5 px tyre incl. outline), the wing gear is a 4-wheel bogie
+  // (two axles), the centre gear a 2-wheel axle, the nose gear twin wheels. Seen from the side a bogie = two wheels in a row.
+  // Retraction: the struts swing up toward the belly (main / centre gear backwards, nose gear forwards) and the wheels ride
+  // on the strut end, then the bay doors close.
+  const GK = { out: '#0a0e26', tyre: '#1c2348', hub: '#aeb9de', hubHi: '#e6ecff', strut: '#c9d3f0', strutSh: '#7683b3', beam: '#8e9bc8', door: '#9aa7cc', doorEdge: '#55608a' };
+  function tyre(g, cx, cy, far) {
+    const X = Math.round(cx), Y = Math.round(cy);
+    const o = far ? '#0a0e26' : GK.out, t = far ? '#141a3a' : GK.tyre, h = far ? '#3a4570' : GK.hub;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      if (Math.abs(i) === 2 && Math.abs(j) === 2) continue;
+      let c = t;
+      if (Math.abs(i) === 2 || Math.abs(j) === 2) c = o;
+      if (i === 0 && j === 0) c = h;
+      g.set(X + i, Y + j, c);
+    }
+    if (!far) g.set(X - 1, Y - 1, GK.hubHi);
+  }
   function a340Frame(base, gr) {
     const c = mkc(base.W, base.H), x = c.getContext('2d');
     x.drawImage(base.canvas, 0, 0);
-    if (gr >= 0.97) { x.drawImage(base.front, 0, 0); return c; }
     const g = new Grid(base.W, base.H);
-    const wheel = (wx, wy, r, back) => {
-      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j); if (d <= r + 0.3) g.set(Math.round(wx + i), Math.round(wy + j), back ? '#0e1436' : d < 1 ? '#c8d3f2' : d < r - 0.6 ? '#1a2147' : '#5a6696'); }
-      if (!back) { g.set(Math.round(wx - 1), Math.round(wy - r + 0.5), '#55608a'); g.set(Math.round(wx - r + 0.5), Math.round(wy - 1), '#3a4570'); }
+    const G = base.ground;                                   // ground row: bottom outline pixel of every tyre
+    const ease = (u) => u * u * (3 - 2 * u);
+    const up = ease(Math.min(1, gr / 0.82));                 // struts fold
+    const door = ease(Math.max(0, (gr - 0.62) / 0.38));       // doors close afterwards
+    const gone = gr > 0.9;
+    // straight strut from (ax, ay) to (ex, ey), 2 px wide
+    const strut = (ax, ay, ex, ey) => {
+      const n = Math.ceil(Math.max(Math.abs(ex - ax), Math.abs(ey - ay)) * 1.5) + 1;
+      for (let k = 0; k <= n; k++) {
+        const u = k / n, px = Math.round(ax + (ex - ax) * u), py = Math.round(ay + (ey - ay) * u);
+        g.set(px, py, GK.strut); g.set(px + 1, py, GK.strutSh);
+      }
     };
-    const leg = (ax, ay, len, swing, wheels, r, rows) => {
-      const a = gr * swing, L = len * (1 - 0.4 * gr);
-      const ex = ax + Math.sin(a) * L, ey = ay + Math.cos(a) * L;
-      line(g, ax, ay, ex, ey, ST[1]); line(g, ax + 1, ay, ex + 1, ey, ST[3]); line(g, ax - 1, ay, ex - 1, ey, ST[0]);
-      const bx = Math.cos(a), by = -Math.sin(a);
-      if (rows > 1) for (const o of wheels) wheel(ex + bx * o + 1.5, ey + by * o - 1 + 1, r, true);       // second row of the bogie behind the first
-      line(g, ex + bx * wheels[0], ey + by * wheels[0] + 1, ex + bx * wheels[wheels.length - 1], ey + by * wheels[wheels.length - 1] + 1, ST[3]);   // bogie beam
-      for (const o of wheels) wheel(ex + bx * o, ey + by * o + 1, r, false);
+    // one leg. kind: 'bogie' | 'pair'.  dir: -1 folds toward the tail, +1 toward the nose
+    const leg = (ax, ay, kind, dir, rake) => {
+      const ang = dir * up * 1.45 + (rake || 0);
+      const L0 = (G - 6) - ay;                               // belly -> bogie pivot / axle, gear down
+      const L = L0 * (1 - 0.45 * up);                        // oleo compresses / leg shortens while folding in
+      const ex = ax - Math.sin(ang) * L, ey = ay + Math.cos(ang) * L;
+      strut(ax, ay, ex, ey);
+      if (kind === 'bogie') {
+        // bogie beam: horizontal when down, tilts as the leg folds (rear end up)
+        const dx = 3.4, tilt = up * 0.5;
+        const bx = Math.cos(tilt) * dx, by = Math.sin(tilt) * dx;
+        const rx = ex - bx, ry = ey + 1 - by * dir * -1 * 0 - by;   // rear axle (tail side)
+        const fx = ex + bx, fy = ey + 1 + by;                        // front axle
+        const n = Math.ceil(dx * 2.2);
+        for (let k = 0; k <= n; k++) { const u = k / n; g.set(Math.round(rx + (fx - rx) * u), Math.round(ry + (fy - ry) * u), GK.beam); }
+        tyre(g, rx - 1, ry + 2, true); tyre(g, fx - 1, fy + 2, true);       // far-side wheels
+        tyre(g, rx, ry + 3, false); tyre(g, fx, fy + 3, false);
+      } else {
+        tyre(g, ex - 1.2, ey + 3, true);                                    // far wheel of the pair
+        tyre(g, ex + 0.5, ey + 4, false);
+      }
     };
-    leg(base.gear.centre[0], base.gear.centre[1], 8.5, 1.3, [-3, 3], 2, 2);
-    leg(base.gear.wing[0], base.gear.wing[1], 8.5, 1.3, [-4, 4], 2, 2);
-    leg(base.gear.nose[0], base.gear.nose[1], 10, 1.45, [0], 2, 2);
+    if (!gone) {
+      leg(base.gear.wing[0], base.gear.wing[1], 'bogie', -1, 0);
+      leg(base.gear.centre[0], base.gear.centre[1], 'pair', -1, 0);
+      leg(base.gear.nose[0], base.gear.nose[1], 'pair', 1, -0.1);
+    }
+    // ---------- doors on the belly
+    const doorPair = (cx, halfW, y) => {
+      if (door < 0.5) return;                                // open doors are hidden behind the gear / in shadow
+      for (let k = -halfW; k <= halfW; k++) g.set(cx + k, y, (k === 0) ? GK.doorEdge : GK.door);
+    };
+    doorPair(base.gear.wing[0], 6, 34);
+    doorPair(base.gear.centre[0], 3, 34);
+    doorPair(base.gear.nose[0], 3, 32);
     x.drawImage(g.render(), 0, 0);
     x.drawImage(base.front, 0, 0);
     return c;

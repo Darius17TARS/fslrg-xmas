@@ -88,18 +88,19 @@ window.INFOSCREEN_CONFIG = {
   // How often running screens look for a new deployment (minutes)
   versionCheckMinutes: 3,
 
-  // ---------------- /demo/ page: the whole night in about three minutes ----------------
+  // ---------------- /demo/ page: the whole night in about two minutes ----------------
   // Segments play one after another and loop. speed = simulated seconds per real second.
+  // Quiet stretches fly by; the "slow" list below eases the speed down around the moments worth watching.
   demo: {
     segments: [
-      { from: '18:15', to: '19:30', speed: 300 },   // doors open, departures list starts late
-      { from: '19:30', to: '20:05', speed: 150 },   // Awards countdown -> liftoff -> Awards live
-      { from: '20:05', to: '20:45', speed: 330 },   // DJ
-      { from: '20:45', to: '21:00', speed: 120 },   // MDTF countdown
-      { from: '21:00', to: '23:00', speed: 330 },   // MDTF on stage
-      { from: '23:00', to: '23:55', speed: 330 },   // DJ
-      { from: '23:55', to: '01:20', speed: 150 },   // buses roll off the board
-      { from: '01:20', to: '02:45', speed: 150 }    // last bus, then "no more departures"
+      { from: '18:15', to: '19:30', speed: 1500 },
+      { from: '19:30', to: '20:05', speed: 1500 },
+      { from: '20:05', to: '20:45', speed: 2000 },
+      { from: '20:45', to: '21:00', speed: 1500 },
+      { from: '21:00', to: '23:00', speed: 2000 },
+      { from: '23:00', to: '23:55', speed: 2000 },
+      { from: '23:55', to: '01:20', speed: 1500 },
+      { from: '01:20', to: '02:45', speed: 1500 }
     ],
     // Which show mode is on at which simulated time (the live screen takes it from the control page instead)
     schedule: [
@@ -108,21 +109,22 @@ window.INFOSCREEN_CONFIG = {
       { from: '20:45', to: '23:00', mode: 'mdtfcount' },   // T-0 at 20:58, go to HS11, MDTF on stage at 21:00
       { from: '23:00', to: '23:55', mode: 'dj' }
     ],
-    // Slow-motion around every mode switch so the changes are easy to see (preset 'switch' = ~x2.5 for about 25 s either side,
-    // 'zero' = ~real time around T-0 of a countdown). Only the demo does this; the real screen runs at real time.
+    // Slow-motion windows. knots: [simulated seconds from 'at', speed]; the speed eases smoothly between knots and is
+    // capped by the segment speed. Only the demo does this; the real screen runs at real time.
     slow: [
-      { at: '19:30', preset: 'switch' },    // normal -> Awards countdown
-      { at: '19:43', preset: 'zero' },      // T-0 (2 min early): rocket lifts off, then "Head to HS10 now"
-      { at: '19:45', preset: 'live' },      // Awards go live
-      { at: '20:05', preset: 'switch' },    // Awards -> DJ
-      { at: '20:45', preset: 'switch' },    // DJ -> MDTF countdown
-      { at: '20:58', preset: 'zero' },      // T-0 (2 min early): the A340 takes off, then "Head to HS11 now"
-      { at: '21:00', preset: 'live' },      // MDTF takes the stage
-      { at: '23:00', preset: 'switch' }     // MDTF -> DJ
+      { at: '19:43', knots: [[-600, 1e5], [-30, 60], [-10, 6], [-3, 1.5], [3, 1.5], [5, 3.5], [22, 3.5], [32, 14], [60, 1e5]] },     // rocket lifts off, "Head to HS10 now"
+      { at: '19:45', knots: [[-600, 1e5], [-20, 30], [-5, 5], [0, 2.5], [8, 2.5], [16, 8], [40, 1e5]] },                          // Awards live
+      { at: '20:58', knots: [[-600, 1e5], [-45, 60], [-20, 8], [-14, 3.5], [-2, 1.8], [5, 1.8], [7, 3.5], [24, 3.5], [34, 14], [60, 1e5]] }, // A340 roll, rotation, take-off, "Head to HS11 now"
+      { at: '21:00', knots: [[-600, 1e5], [-16, 30], [-3, 4], [0, 1.2], [12, 1.2], [20, 6], [45, 1e5]] },                          // MDTF on stage + trumpet
+      { at: '22:01', knots: [[-600, 1e5], [-25, 40], [-6, 6], [0, 3], [6, 3], [14, 10], [36, 1e5]] },                              // the 22:00 row slides off
+      { at: '23:00', knots: [[-600, 1e5], [-25, 40], [-6, 6], [0, 3], [6, 3], [14, 10], [36, 1e5]] },                              // back to DJ
+      { at: '02:13', knots: [[-600, 1e5], [-25, 40], [-6, 6], [0, 3], [6, 3], [14, 10], [36, 1e5]] },                              // last bus
+      { at: '02:15', knots: [[-600, 1e5], [-25, 40], [-6, 6], [0, 3], [6, 3], [14, 10], [36, 1e5]] }                               // no more departures
     ],
     uBahn: true,
     slideSeconds: 5,
-    trumpet: { first: 5, min: 30, max: 60 },
+    trumpet: { first: 1, min: 30, max: 60 },
     events: { timing: { sleigh: [28, 12], rocket: [42, 12] }, firstSleigh: 4, firstRocket: 14 }
   }
+
 };

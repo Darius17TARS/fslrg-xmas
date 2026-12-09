@@ -214,7 +214,7 @@
     else ctx.drawImage(L.off, ox, oy);
   }
   // ---- the trumpet routine (MDTF's meme): idle -> reach -> lift -> play -> lower -> back to the decks
-  const TRP = (CFG.trumpet || {}), TRQ = new URLSearchParams(location.search).get('trumpet');
+  const TRP = ((window.INFOSCREEN_DEMO && CFG.demo && CFG.demo.trumpet) || CFG.trumpet || {}), TRQ = new URLSearchParams(location.search).get('trumpet');
   const smooth = (u) => u * u * (3 - 2 * u);
   function trState(tt) {
     const T = bg.tr || (bg.tr = { next: TRQ ? 3 : (TRP.first != null ? TRP.first : 8), notes: [], nt: 0 }), P = 6;
