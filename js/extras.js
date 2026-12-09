@@ -45,11 +45,18 @@
     if (t == null) return null;
     return { t, f: f == null ? t : f, code, src, age, stale: !sim && age > 30 };
   }
-  // "°C" drawn as pixels (the body font's C looks like a 0 at this size)
+  // "°C" drawn as pixels on the FSLRG numeral grid (1 art px = 0.1 em, a digit is 7 art px tall and sits on the baseline).
+  // The degree ring is 4x4 at the cap top; the C is bold and as tall as the digits. The canvas is sized in em so it
+  // scales with whatever font-size the temperature is shown at, and its bottom edge is the baseline.
+  const DEG = ['.##.', '#..#', '#..#', '.##.'];
+  const CEE = ['.####.', '##..##', '##....', '##....', '##....', '##..##', '.####.'];
   function unit(color) {
-    const c = ART.mkc(7, 5), x = c.getContext('2d'); x.fillStyle = color || '#f4e9d0';
-    for (const [px, py] of [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2], [4, 0], [5, 0], [6, 0], [4, 1], [4, 2], [4, 3], [4, 4], [5, 4], [6, 4]]) x.fillRect(px, py, 1, 1);
-    c.className = 'px-sprite u-px'; c.style.width = '28px'; c.style.height = '20px';
+    const GAP = 1, degW = 4, cW = 6, H = 7, W = degW + GAP + cW;
+    const c = ART.mkc(W, H), x = c.getContext('2d'); x.fillStyle = color || '#f4e9d0';
+    const paint = (rows, ox) => rows.forEach((row, yy) => { for (let xx = 0; xx < row.length; xx++) if (row[xx] === '#') x.fillRect(ox + xx, yy, 1, 1); });
+    paint(DEG, 0); paint(CEE, degW + GAP);
+    c.className = 'px-sprite u-px';
+    c.style.width = (W * 0.1) + 'em'; c.style.height = (H * 0.1) + 'em';
     return c;
   }
   const ageLabel = (m) => m < 90 ? Math.round(m) + ' min ago' : Math.round(m / 60) + ' h ago';
@@ -176,7 +183,7 @@
         if (w) {
           chipArt.textContent = ''; chipArt.append(asEl(thermo(w.t), 4));
           chipT.textContent = ''; chipT.append(fmtT(w.t), unit('#f4e9d0'));
-          chipF.textContent = ''; chipF.append(Math.abs(w.f - w.t) >= 1.5 ? 'feels ' + fmtT(w.f) : 'outside'); if (Math.abs(w.f - w.t) >= 1.5) { const u2 = unit('#b4c3ea'); u2.style.width = '21px'; u2.style.height = '15px'; chipF.append(u2); }
+          chipF.textContent = ''; chipF.append(Math.abs(w.f - w.t) >= 1.5 ? 'feels ' + fmtT(w.f) : 'outside'); if (Math.abs(w.f - w.t) >= 1.5) { chipF.append(unit('#b4c3ea')); }
           if (w.stale) chipF.append(' · ' + ageLabel(w.age));
         }
       }
