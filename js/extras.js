@@ -127,7 +127,7 @@
     const items = (CFG.walk && CFG.walk.items) || [];
     if (!items.length) return null;
     const card = el('div', 'x-card x-walk');
-    card.append(el('div', 'x-h', 'To the S-Bahn'));
+    card.append(el('div', 'x-h', 'Walk'));
     for (const it of items) { const r = el('div', 'x-row'); r.append(el('span', 'x-n', it.name), el('span', 'x-v', it.km.toFixed(1) + ' km · ' + it.min + ' min')); card.append(r); }
     return card;
   }
@@ -168,7 +168,7 @@
       const items = (CFG.walk && CFG.walk.items) || [];
       walkEl.textContent = '';
       if (items.length) {
-        walkEl.append(el('span', 'wk-l', 'To the S-Bahn'));
+        walkEl.append(el('span', 'wk-l', 'Walk'));
         items.forEach((it, i) => { const s = el('span', 'wk-i'); s.append(el('b', null, it.name), ' ' + it.km.toFixed(1) + ' km · ' + it.min + ' min'); walkEl.append(s); });
         walkEl.hidden = false;
       }
