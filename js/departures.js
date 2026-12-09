@@ -7,12 +7,12 @@
    ============================================================ */
 window.DEPARTURES = {
   stop: 'Lilienthalstraße',
-  disclaimer: 'Fahrplan ohne Gewähr',
+  disclaimer: 'Timetable without guarantee',
   list: [
     { time: '22:00', line: 'X200', to: 'Ostbahnhof (U)(S)(R)',  conn: { time: '22:23', line: 'S5', to: 'München-Pasing' }, via: { stop: 'Karl-Preis-Platz (U)', time: '22:17', line: 'U2', to: 'Feldmoching' } },
     { time: '22:11', line: '241',  to: 'Haar (S)',              conn: { time: '22:50', line: 'S6', to: 'Tutzing' },        via: { stop: 'Ottobrunn (S)',        time: '22:28', line: 'S5', to: 'München-Pasing' } },
     { time: '22:13', line: '210',  to: 'Neuperlach Süd (U)(S)', conn: { time: '22:36', line: 'U5', to: 'Laimer Platz' } },
-    { time: '22:20', line: 'X200', to: 'Ostbahnhof (U)(S)(R)',  conn: { time: '22:46', line: 'S2', to: 'Petershausen (Obb)' }, via: { stop: 'Karl-Preis-Platz (U)', time: '22:37', line: 'U2', to: 'Feldmoching' } },
+    { time: '22:20', line: 'X200', to: 'Ostbahnhof (U)(S)(R)',  conn: { time: '22:46', line: 'S2', to: "Petershausen (Obb)" }, via: { stop: 'Karl-Preis-Platz (U)', time: '22:37', line: 'U2', to: 'Feldmoching' } },
     { time: '22:31', line: '241',  to: 'Haar (S)',              conn: { time: '23:10', line: 'S6', to: 'Tutzing' },        via: { stop: 'Ottobrunn (S)',        time: '22:48', line: 'S5', to: 'München-Pasing' } },
     { time: '22:33', line: '210',  to: 'Neuperlach Süd (U)(S)', conn: { time: '22:56', line: 'U5', to: 'Laimer Platz' } },
     { time: '22:40', line: 'X200', to: 'Ostbahnhof (U)(S)(R)',  conn: { time: '23:08', line: 'RE5', op: 'BRB', to: 'München Hbf' }, via: { stop: 'Karl-Preis-Platz (U)', time: '22:57', line: 'U2', to: 'Feldmoching' } },

@@ -26,6 +26,8 @@
     this.bg = document.createElement('canvas');
     this.t = 0;
     this.events = { nextRocket: 25, nextSleigh: 9, nextShoot: 6 };
+    this.timing = { sleigh: [95, 60], rocket: [170, 90] };
+    this.mode = 'normal'; this.disco = 0;
     this.rocket = null; this.sleigh = null; this.shoot = null;
     this.smoke = []; for (let i = 0; i < 90; i++) this.smoke.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, r: 1 });
     this.spark = []; for (let i = 0; i < 70; i++) this.spark.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, c: 0 });
@@ -41,7 +43,7 @@
     this.sx = sx; this.sy = sy;
 
     // Earth: big night-side limb at the bottom left (echoes the FSLRG logo)
-    this.earth = { cx: sx(96), cy: sy(270 - 26) + 400 * g.k, r: 400 * g.k };
+    this.earth = this.noEarth ? { cx: -99999, cy: -99999, r: 1 } : { cx: sx(96), cy: sy(270 - 26) + 400 * g.k, r: 400 * g.k };
     // launch pad in the gutter between the columns
     this.pad = { x: Math.round(sx(200)) };
     this.pad.y = Math.round(this.earthY(this.pad.x));
@@ -330,7 +332,7 @@
     }
 
     // rocket launch from the pad in the gutter
-    if (t > ev.nextRocket && !this.rocket && this.padReady !== false) { this.launchRocket(); ev.nextRocket = t + 170 + Math.random() * 90; }
+    if (t > ev.nextRocket && !this.rocket && this.padReady !== false) { this.launchRocket(); ev.nextRocket = t + this.timing.rocket[0] + Math.random() * this.timing.rocket[1]; }
     this.drawPad(t);
     if (this.rocket) {
       const r = this.rocket; r.t += dt;
@@ -372,7 +374,7 @@
     this.drawSnow(dt, t, 0); this.drawSnow(dt, t, 1);
 
     // Santa's orbital sleigh
-    if (t > ev.nextSleigh && !this.sleigh) { this.flySleigh(); ev.nextSleigh = t + 95 + Math.random() * 60; }
+    if (t > ev.nextSleigh && !this.sleigh) { this.flySleigh(); ev.nextSleigh = t + this.timing.sleigh[0] + Math.random() * this.timing.sleigh[1]; }
     if (this.sleigh) {
       const s = this.sleigh; s.t += dt;
       s.x += s.dir * 26 * dt;
@@ -399,8 +401,36 @@
     // fairy lights
     this.drawLights(t);
 
+    this.drawDisco(dt, t);
+
     // near snow in front of everything on the canvas
     this.drawSnow(dt, t, 2);
+  };
+
+  // DJ mode: a mirror ball drops from the fairy-light wire and throws light flecks
+  Scene.prototype.drawDisco = function (dt, t) {
+    const want = this.mode === 'dj';
+    this.disco = Math.max(0, Math.min(1, this.disco + (want ? dt : -dt) / 1.6));
+    if (this.disco <= 0) return;
+    const x = this.x, k = this.disco, ease = 1 - Math.pow(1 - k, 3);
+    const bx = Math.round(this.sx(150)), by0 = Math.round(this.sy(5)), by = Math.round(by0 - 14 + (14 + 13) * ease);
+    // flecks first (behind the ball)
+    const cols = ['#e8434f', '#ffc85a', '#3fbf7f', '#64a0e0', '#f4f8ff', '#c05cff'];
+    x.globalAlpha = 0.55 * ease;
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.399 + t * (0.35 + (i % 5) * 0.05) * (i % 2 ? 1 : -1), rad = 12 + ((i * 37) % 96) * this.g.k;
+      const px = Math.round(bx + Math.cos(a) * rad * 1.5), py = Math.round(by + 5 + Math.sin(a) * rad * 0.8);
+      if (px < 0 || px >= this.g.W || py < 0 || py >= this.g.H) continue;
+      x.fillStyle = cols[i % cols.length];
+      x.fillRect(px, py, 1, 1);
+      if (i % 4 === 0) { x.fillRect(px - 1, py, 1, 1); x.fillRect(px + 1, py, 1, 1); x.fillRect(px, py - 1, 1, 1); x.fillRect(px, py + 1, 1, 1); }
+    }
+    x.globalAlpha = 1;
+    x.fillStyle = '#5b668f'; x.fillRect(bx, by0, 1, by - by0);
+    x.drawImage(PIX.get('disco'), bx - 5, by);
+    // a rotating glint on the ball
+    const g = Math.floor(t * 6) % 9;
+    x.fillStyle = '#ffffff'; x.fillRect(bx - 4 + g, by + 2 + (g * 5) % 7, 1, 1); x.fillRect(bx - 3 + (g * 3) % 9, by + 1 + (g * 2) % 8, 1, 1);
   };
 
   Scene.prototype.drawSnow = function (dt, t, layer) {

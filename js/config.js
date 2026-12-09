@@ -1,48 +1,76 @@
 /* ============================================================
-   FSLRG Weihnachts-Infoscreen — EASY CONFIG
+   FSLRG Christmas Party infoscreen: EASY CONFIG
    Edit freely; everything here is plain text. Save + push, and
    any running screen reloads itself within a few minutes
-   (bump the number in version.json so screens notice).
+   (put any new string into version.json so screens notice).
    ============================================================ */
 window.INFOSCREEN_CONFIG = {
-  kicker: 'FSLRG präsentiert',
-  title: 'Weihnachtsfeier',
-  subtitle: 'Fachschaft Luftfahrt, Raumfahrt & Geodäsie',
+  kicker: 'FSLRG presents',
+  title: 'Christmas Party',
+  subtitle: 'Student Council Aerospace & Geodesy',
 
-  // Party programme. Leave empty [] to hide the programme slide.
-  // Times after midnight are fine ("00:30"), the evening is treated as one night.
-  // Example:
-  //   { time: '19:00', title: 'Einlass & Glühwein' },
-  //   { time: '20:00', title: 'Buffet' },
-  //   { time: '21:30', title: 'Wichteln' },
-  program: [],
+  // A few highlights for the rotating "Tonight" slide (not a full schedule).
+  // Times after midnight are fine ("00:30"); the evening counts as one night.
+  // Leave empty [] to hide the slide.
+  program: [
+    { time: '19:45', title: 'FSLRG Awards' },
+    { time: '21:00', title: 'MDTF' },
+    { time: '23:55', title: 'Program ends' }
+  ],
+
+  // Awards countdown mode: counts down to this time, flips to "live" by itself
+  // and falls back to normal 'minutes' minutes later.
+  awards: { time: '19:45', minutes: 20 },
 
   // Rotating info panel (bottom left)
   slideSeconds: 12,
-  greeting: { title: 'Frohe Weihnachten!', text: 'Schön, dass ihr da seid. Genießt den Abend!' },
+  greeting: { title: 'Merry Christmas!', text: 'Great to have you here. Enjoy the evening!' },
   about: {
-    title: 'Fachschaft LRG',
-    text: 'Eure Studierendenvertretung für Luftfahrt, Raumfahrt und Geodäsie an der TUM.',
+    title: 'FSLRG',
+    text: 'Your student council for aerospace and geodesy at TUM.',
     socials: 'fslrg.de · Instagram @fslrg_tum'
   },
   facts: [
-    { title: 'Apollo 8, 1968', text: 'An Heiligabend 1968 umkreisten die ersten Menschen den Mond. Dabei entstand das berühmte Foto „Earthrise“.' },
-    { title: 'Jingle Bells im Orbit', text: 'Im Dezember 1965 spielte die Crew von Gemini 6A „Jingle Bells“ auf Mundharmonika und Glöckchen: die erste Musik im All.' },
-    { title: 'Weihnachts-Launch', text: 'Am 25. Dezember 2021 startete das James-Webb-Weltraumteleskop auf einer Ariane 5 von Kourou aus ins All.' },
-    { title: '16 Sonnenaufgänge', text: 'Die ISS umrundet die Erde rund 16-mal am Tag. Ihre Crew sieht also auch an Weihnachten 16 Sonnenaufgänge.' },
-    { title: 'NORAD trackt Santa', text: 'Seit 1955 verfolgt die US-Luftverteidigung (heute NORAD) jedes Jahr den Weihnachtsmann. Auslöser war eine falsch gedruckte Telefonnummer.' }
+    { title: 'Apollo 8, 1968', text: 'On Christmas Eve 1968 the first humans orbited the Moon. It gave us the famous "Earthrise" photo.' },
+    { title: 'Jingle Bells in orbit', text: 'In December 1965 the crew of Gemini 6A played "Jingle Bells" on harmonica and bells: the first music in space.' },
+    { title: 'Christmas launch', text: 'On 25 December 2021 the James Webb Space Telescope lifted off on an Ariane 5 from Kourou.' },
+    { title: '16 sunrises', text: 'The ISS circles Earth about 16 times a day, so its crew sees 16 sunrises even on Christmas.' },
+    { title: 'NORAD tracks Santa', text: 'Since 1955 US air defence (today NORAD) has tracked Santa every year. It started with a misprinted phone number.' }
   ],
 
   // Shown after the last bus of the night
   goodNight: {
-    title: 'Keine Abfahrten mehr',
-    text: 'Für heute fährt hier kein Bus mehr. Kommt gut heim!',
-    hint: 'Taxi München · 089 21610'
+    title: 'No more departures tonight',
+    text: 'The last bus has left. Get home safe!',
+    hint: 'Taxi Munich · 089 21610'
   },
 
   // Show the "listed service starts at ..." hint until this time
   earlyHintUntil: '21:45',
 
   // How often running screens look for a new deployment (minutes)
-  versionCheckMinutes: 3
+  versionCheckMinutes: 3,
+
+  // ---------------- /demo/ page: the whole night in about three minutes ----------------
+  // Segments play one after another and loop. speed = simulated seconds per real second.
+  demo: {
+    segments: [
+      { from: '18:15', to: '19:30', speed: 300 },   // doors open, departures list starts late
+      { from: '19:30', to: '20:05', speed: 75 },    // Awards countdown -> liftoff -> Awards live
+      { from: '20:05', to: '21:00', speed: 330 },   // DJ
+      { from: '21:00', to: '23:00', speed: 330 },   // MDTF
+      { from: '23:00', to: '23:55', speed: 330 },   // DJ
+      { from: '23:55', to: '01:20', speed: 300 },   // buses roll off the board
+      { from: '01:20', to: '02:45', speed: 150 }    // last bus, then "no more departures"
+    ],
+    // Which show mode is on at which simulated time (the live screen takes it from the control page instead)
+    schedule: [
+      { from: '19:30', to: '20:05', mode: 'countdown' },   // counts down to 19:45, then Awards live
+      { from: '20:05', to: '21:00', mode: 'dj' },
+      { from: '21:00', to: '23:00', mode: 'mdtf' },
+      { from: '23:00', to: '23:55', mode: 'dj' }
+    ],
+    slideSeconds: 5,
+    events: { timing: { sleigh: [28, 12], rocket: [42, 12] }, firstSleigh: 4, firstRocket: 14 }
+  }
 };

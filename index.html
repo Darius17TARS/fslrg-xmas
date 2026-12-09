@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FSLRG Weihnachtsfeier · Infoscreen</title>
+<title>FSLRG Christmas Party · Infoscreen</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#04060f">
@@ -11,14 +11,14 @@
 <link rel="preload" href="fonts/Silkscreen-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/FSLRGNumerals.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/FSLRGNumerals-Bold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
 
 <main id="stage">
   <header class="brand">
-    <img class="logo" src="assets/fslrg-logo-white.png" alt="FSLRG Logo" width="132" height="132">
+    <img class="logo" src="assets/fslrg-logo-white.png" alt="FSLRG logo" width="132" height="132">
     <div class="brand-text">
       <div class="kicker" id="kicker"></div>
       <h1 id="title"></h1>
@@ -26,7 +26,7 @@
     </div>
   </header>
 
-  <section class="clock" aria-label="Uhrzeit">
+  <section class="clock" aria-label="Time">
     <canvas id="clock"></canvas>
     <div class="date" id="date"></div>
   </section>
@@ -34,7 +34,15 @@
   <section class="panel info" id="info">
     <div class="snowcap" data-snow></div>
     <div class="info-inner" id="infoSlides"></div>
+    <canvas id="eq" class="info-eq" aria-hidden="true"></canvas>
     <div class="info-dots" id="infoDots"></div>
+  </section>
+
+  <section class="panel hero" id="hero" aria-live="polite">
+    <div class="hero-body" id="heroBody">
+      <canvas id="heroArt" aria-hidden="true"></canvas>
+      <div class="hero-text" id="heroText"></div>
+    </div>
   </section>
 
   <section class="panel departures" id="departures">
@@ -42,13 +50,13 @@
     <div class="dep-head">
       <div class="dep-icon" id="busIcon"></div>
       <div class="dep-title">
-        <h2>Abfahrten</h2>
-        <div class="dep-stop">Bushaltestelle <b id="stopName"></b></div>
+        <h2>Departures</h2>
+        <div class="dep-stop">Bus stop <b id="stopName"></b></div>
       </div>
       <div class="dep-holly" id="holly"></div>
     </div>
     <div class="dep-cols">
-      <span>Abfahrt</span><span>Linie</span><span>Ziel · Anschluss</span><span class="r">in</span>
+      <span>Departs</span><span>Line</span><span>Destination · Connection</span><span class="r">In</span>
     </div>
     <div class="dep-note" id="depNote" hidden></div>
     <div class="rows" id="rows"></div>
@@ -60,12 +68,17 @@
     </div>
     <footer class="dep-foot"><span id="disclaimer"></span><span class="dep-sim" id="simBadge" hidden></span></footer>
   </section>
-</main>
 
-<script src="js/config.js?v=1"></script>
-<script src="js/departures.js?v=1"></script>
-<script src="js/sprites.js?v=1"></script>
-<script src="js/scene.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+  <div class="demo-badge" id="demoBadge" hidden></div>
+</main>
+<div id="flash" aria-hidden="true"></div>
+
+<script src="js/config.js?v=2"></script>
+<script src="js/departures.js?v=2"></script>
+<script src="js/sprites.js?v=2"></script>
+<script src="js/channel.js?v=2"></script>
+<script src="js/scene.js?v=2"></script>
+<script src="js/modes.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

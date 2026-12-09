@@ -118,6 +118,53 @@
       '...............'
     ],
 
+    // Awards trophy, 21 x 20
+    trophy: [
+      '...LYYYYYYYYYYYYYy...',
+      '.YYYLYYYYYYYYYYYyYYY.',
+      '.Y.YLYYYYYLYYYYyyY.Y.',
+      '.Y.YLYYYYLLLYYYyyY.Y.',
+      '.YY.LYYYYYLYYYYyy.YY.',
+      '.....LYYYYYYYYyy.....',
+      '......LYYYYYYyy......',
+      '.......LYYYYyy.......',
+      '........LYYyy........',
+      '.........LYy.........',
+      '.........LYy.........',
+      '.........LYy.........',
+      '........LYYyy........',
+      '......LYYYYYYyy......',
+      '....yYYYYYYYYYYYy....',
+      '...yyyyyyyyyyyyyyy...',
+      '....wWWWWWWWWWWWv....',
+      '....wWvvvvvvvvvWv....',
+      '....wWvwwwwwwwvWv....',
+      '....vvvvvvvvvvvvv....'
+    ],
+    // Disco ball, 11 x 11
+    disco: [
+      '...vwWwv...',
+      '..vWcwWBv..',
+      '.vwBwWvwWv.',
+      'vWwvWcwBvwv',
+      'wBvWwBvWcWw',
+      'WvwBcWwvBwW',
+      'wWvwWvBwWvw',
+      'vwBvwWcvwBv',
+      '.vWwBwWwcv.',
+      '..vBwvWwv..',
+      '...vvwvv...'
+    ],
+    // Ringed planet icon, 9 x 7
+    planet: [
+      '...bBb...',
+      '.bBcBBBb.',
+      'bBcBBBBBb',
+      'wWWWWWWWw',
+      'bBBBBBBbb',
+      '.bBBBBbb.',
+      '..bbbbb..'
+    ],
     // Little snowflake / sparkle
     sparkle: [
       '..W..',

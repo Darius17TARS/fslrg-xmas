@@ -1,5 +1,8 @@
-/* FSLRG Weihnachts-Infoscreen — main app.
+/* FSLRG Christmas Party infoscreen: main app.
    URL parameters for testing:
+     ?mode=awards       force a show mode (normal | countdown | awards | mdtf | dj); only when no remote channel is paired
+     ?slide=3           start at an info slide
+     (the /demo/ page runs this same code with window.INFOSCREEN_DEMO = true)
      ?time=22:05        simulate the clock (Europe/Berlin wall time), runs on from there
      ?date=2026-12-17   simulate the date
      ?speed=60          make simulated time run faster (e.g. 60 = one minute per second)
@@ -31,6 +34,7 @@
     sim = { wall0: Date.UTC(Y, M, D, h, m, s), real0: performance.now() };
   }
   function wallNow() { // "Berlin wall clock" as a UTC-based ms value: read with getUTC*()
+    if (DEMO) return demoWall();
     if (sim) return sim.wall0 + (performance.now() - sim.real0) * speed;
     const n = Date.now();
     if (n - tzCheckedAt > 60000) { tzOffset = berlinWall(n) - n; tzCheckedAt = n; }
@@ -42,13 +46,37 @@
   const nightSec = (d) => nightMin(d.getUTCHours(), d.getUTCMinutes()) * 60 + d.getUTCSeconds() + d.getUTCMilliseconds() / 1000;
   const pad2 = (n) => String(n).padStart(2, '0');
 
+  // ================================================================ demo timeline (same code, simulated night)
+  const DEMO = (window.INFOSCREEN_DEMO || params.has('demo')) ? CFG.demo : null;
+  let demoSegs = [], demoTotal = 0, demoBase = 0, demoStart = performance.now(), demoPrev = 0, demoSpeed = 1;
+  if (DEMO) {
+    const w0 = new Date(Date.now() + tzOffset);
+    demoBase = Date.UTC(w0.getUTCFullYear(), w0.getUTCMonth(), w0.getUTCDate());
+    let acc = 0;
+    for (const s of DEMO.segments) { const a0 = parseHM(s.from), b0 = parseHM(s.to), len = (b0 - a0) * 60 / s.speed; demoSegs.push({ a: a0, speed: s.speed, r0: acc, r1: acc + len }); acc += len; }
+    demoTotal = acc;
+  }
+  function demoWall() {
+    const t = ((performance.now() - demoStart) / 1000) % demoTotal;
+    if (t < demoPrev) onDemoLoop();
+    demoPrev = t;
+    let seg = demoSegs[demoSegs.length - 1];
+    for (const s of demoSegs) if (t < s.r1) { seg = s; break; }
+    demoSpeed = seg.speed;
+    return demoBase + (seg.a * 60 + (t - seg.r0) * seg.speed) * 1000;
+  }
+  function onDemoLoop() {
+    document.body.classList.remove('ready');
+    setTimeout(() => document.body.classList.add('ready'), 900);
+  }
+
   // ================================================================ static text
   $('kicker').textContent = CFG.kicker;
   $('title').textContent = CFG.title;
   $('subtitle').textContent = CFG.subtitle;
   $('stopName').textContent = DEP.stop;
   $('disclaimer').textContent = DEP.disclaimer;
-  if (sim) { const b = $('simBadge'); b.hidden = false; b.textContent = 'Simulierte Zeit'; }
+  if (sim && !DEMO) { const b = $('simBadge'); b.hidden = false; b.textContent = 'Simulated time'; }
   $('busIcon').appendChild(PIX.element('bus', 4));
   $('holly').appendChild(PIX.element('holly', 4));
   $('emptyArt').prepend(PIX.element('bus', 8));
@@ -163,6 +191,7 @@
     glyphCache.set(key, c);
     return c;
   }
+  window.PIXTEXT = { glyphMask, paintMask: (ctx, g, ox, oy, f, e, h) => { const real = cx; cx = ctx; paintMask(g, ox, oy, f, e, h); cx = real; } };
   const FACE = ['#fffaf0', '#fff1cf', '#ffe2a2', '#ffd27a', '#ffc85a'];
   const EXTR = [[3, '#2a1a3a'], [2, '#8e4a2a'], [1, '#c4752e']];
   let lastClockKey = '';
@@ -199,11 +228,11 @@
     }
   }
 
-  const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-  const MO = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   let lastDate = '';
   function drawDate(d) {
-    const s = WD[d.getUTCDay()] + '|' + d.getUTCDate() + '. ' + MO[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+    const s = WD[d.getUTCDay()] + '|' + d.getUTCDate() + ' ' + MO[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
     if (s === lastDate) return;
     lastDate = s;
     const [wd, rest] = s.split('|');
@@ -251,7 +280,7 @@
     el.append(badge(c.line, c.op, true));
     const t = document.createElement('span'); t.className = 'ct'; t.textContent = c.time; el.append(t);
     el.append(' ' + c.to);
-    if (viaStop) { const v = document.createElement('span'); v.className = 'cv'; v.textContent = 'ab ' + splitModes(viaStop).name; el.append(v); }
+    if (viaStop) { const v = document.createElement('span'); v.className = 'cv'; v.textContent = 'from ' + splitModes(viaStop).name; el.append(v); }
     return el;
   }
 
@@ -284,7 +313,7 @@
   function countdown(el, secs) {
     const mins = Math.floor(secs / 60);
     let key, html;
-    if (mins < 1) { key = 'now'; html = 'jetzt'; }
+    if (mins < 1) { key = 'now'; html = 'now'; }
     else if (mins < 60) { key = 'm' + mins; html = '<span class="pre">in</span>' + mins + '<small>min</small>'; }
     else { const h = Math.floor(mins / 60), m = mins % 60; key = 'h' + h + ':' + m; html = '<span class="pre">in</span>' + h + ':' + pad2(m) + '<small>h</small>'; }
     if (key === el._last) return;
@@ -304,19 +333,17 @@
   let emptyShown = null, noteShown = null;
   function updateDepartures(d) {
     const now = nightSec(d);
-    // visible capacity
-    const avail = rowsEl.clientHeight;
-    maxRows = Math.max(3, Math.min(8, Math.floor(avail / rowH)));
-    const upcoming = deps.filter((x) => x.min * 60 + 60 > now).slice(0, maxRows);
-
-    // early-evening hint
-    const firstMin = deps.length ? deps[0].min : 0;
-    const showNote = upcoming.length > 0 && now < parseHM(CFG.earlyHintUntil) * 60 && upcoming[0].id === deps[0].id;
+    const takeover = document.body.classList.contains('takeover');
+    const all = deps.filter((x) => x.min * 60 + 60 > now);
+    // early-evening hint (never in the slim strip)
+    const showNote = !takeover && all.length > 0 && now < parseHM(CFG.earlyHintUntil) * 60 && all[0].id === deps[0].id;
+    maxRows = takeover ? 2 : showNote ? 5 : 6;
+    const upcoming = all.slice(0, maxRows);
     if (showNote !== noteShown) {
       noteShown = showNote;
       const n = $('depNote');
       n.hidden = !showNote;
-      n.textContent = 'Gelistet ab ' + deps[0].time + ' Uhr · frühere Busse in der MVV-App';
+      n.textContent = 'Listed from ' + deps[0].time + ' · earlier buses: see MVV app';
       panel.classList.toggle('has-note', showNote);
       return; // let layout settle; rows are placed on the next tick
     }
@@ -352,14 +379,14 @@
       countdown(el, dep.min * 60 - now);
     });
     // after the final departures: a calm closing line in the free space
-    const isLast = upcoming.length > 0 && upcoming[upcoming.length - 1].id === deps[deps.length - 1].id && upcoming.length < maxRows;
+    const isLast = !takeover && upcoming.length > 0 && upcoming[upcoming.length - 1].id === deps[deps.length - 1].id && upcoming.length < maxRows;
     if (isLast) {
       const key = 'lc' + deps[deps.length - 1].time;
       if (lastCall._key !== key) {
         lastCall._key = key;
         lastCall.innerHTML = '';
         const line = document.createElement('div'); line.className = 'lc-line';
-        const t = document.createElement('span'); t.append('Letzte Abfahrt heute: '); const b = document.createElement('b'); b.textContent = deps[deps.length - 1].time; t.append(b);
+        const t = document.createElement('span'); t.append('Last departure tonight: '); const b = document.createElement('b'); b.textContent = deps[deps.length - 1].time; t.append(b);
         line.append(t);
         const h = document.createElement('div'); h.className = 'lc-hint'; h.textContent = CFG.goodNight.hint || '';
         lastCall.append(PIX.element('bus', 6), line);
@@ -377,11 +404,11 @@
   const slidesEl = $('infoSlides'), dotsEl = $('infoDots');
   let slideIdx = (parseInt(params.get('slide'), 10) || 0) - 1, slideStart = -1e9, factIdx = 0, currentSlide = null;
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function kicker(text, sprite) { const k = el('div', 's-kicker'); if (sprite) k.append(PIX.element(sprite, 4)); k.append(text); return k; }
+  function kicker(text, sprite, scale) { const k = el('div', 's-kicker'); if (sprite) k.append(PIX.element(sprite, scale || 4)); k.append(text); return k; }
   const SLIDES = [
     function greeting(d) {
       const s = el('div', 'slide');
-      s.append(kicker('FSLRG wünscht', 'star5'), el('div', 's-title', CFG.greeting.title), el('div', 's-text', CFG.greeting.text));
+      s.append(kicker('FSLRG wishes', 'star5'), el('div', 's-title', CFG.greeting.title), el('div', 's-text', CFG.greeting.text));
       return s;
     },
     function christmas(d) {
@@ -390,12 +417,12 @@
       let eve = Date.UTC(y, 11, 24);
       const days = Math.round((eve - today) / 86400000);
       const t = el('div', 's-title');
-      if (days > 1) { const n = el('span', 'big-num', String(days)); t.append('Noch ', n, ' Tage'); }
-      else if (days === 1) t.textContent = 'Morgen ist Heiligabend';
-      else if (days === 0) t.textContent = 'Heute ist Heiligabend!';
-      else if (days >= -2) t.textContent = 'Frohe Weihnachten!';
-      else t.textContent = 'Guten Rutsch ins ' + (d.getUTCMonth() === 11 ? y + 1 : y) + '!';
-      s.append(kicker('Countdown', 'bauble'), t, el('div', 's-text', days > 1 ? 'bis Heiligabend. Der Weihnachtsmann ist schon im Orbit.' : 'Mission Weihnachten: alle Systeme bereit.'));
+      if (days > 1) { const n = el('span', 'big-num', String(days)); t.append(n, ' days to go'); }
+      else if (days === 1) t.textContent = 'Christmas Eve is tomorrow';
+      else if (days === 0) t.textContent = 'It is Christmas Eve!';
+      else if (days >= -2) t.textContent = 'Merry Christmas!';
+      else t.textContent = 'Happy ' + (d.getUTCMonth() === 11 ? y + 1 : y) + '!';
+      s.append(kicker('Countdown', 'bauble'), t, el('div', 's-text', days > 1 ? 'until Christmas Eve. Santa is already in orbit.' : 'Mission Christmas: all systems go.'));
       return s;
     },
     function program(d) {
@@ -410,22 +437,36 @@
         const i = start + j, st = i < cur ? 'past' : i === cur ? 'now' : '';
         g.append(el('span', 't ' + st, p.time), el('span', st, p.title));
       });
-      s.append(kicker('Programm', 'star5'), g);
+      s.append(kicker('Tonight', 'star5'), g);
       return s;
     },
     function fact(d) {
       const f = CFG.facts[factIdx++ % CFG.facts.length];
       const s = el('div', 'slide');
-      s.append(kicker('Weltraum-Weihnacht', 'sparkle'), el('div', 's-title', f.title), el('div', 's-text', f.text));
+      s.append(kicker('Space Christmas', 'sparkle'), el('div', 's-title', f.title), el('div', 's-text', f.text));
       return s;
     },
     function about(d) {
       const s = el('div', 'slide');
-      s.append(kicker('Über uns', 'holly'), el('div', 's-title', CFG.about.title), el('div', 's-text', CFG.about.text), el('div', 's-small', CFG.about.socials));
+      s.append(kicker('About us', 'holly'), el('div', 's-title', CFG.about.title), el('div', 's-text', CFG.about.text), el('div', 's-small', CFG.about.socials));
       return s;
     }
   ];
+  function djSlide() {
+    const s = el('div', 'slide dj'); s.dataset.k = 'dj';
+    s.append(kicker('DJ / Karaoke', 'disco', 3), el('div', 's-title', 'Party time!'), el('div', 's-text', 'The dance floor is open. Enjoy the music!'));
+    return s;
+  }
+  let slideDJ = false;
   function nextSlide(d, tnow) {
+    if (slideDJ) {
+      if (currentSlide && currentSlide.dataset.k === 'dj') { slideStart = tnow; return; }
+      const s = djSlide(), old = currentSlide;
+      slidesEl.append(s); s.getBoundingClientRect(); s.classList.add('on');
+      if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
+      currentSlide = s; slideStart = tnow; dotsEl.textContent = '';
+      return;
+    }
     for (let tries = 0; tries < SLIDES.length; tries++) {
       slideIdx = (slideIdx + 1) % SLIDES.length;
       const s = SLIDES[slideIdx](d);
@@ -444,21 +485,66 @@
     }
   }
 
+  // ================================================================ show modes (remote control / demo schedule)
+  const MODES = ['normal', 'countdown', 'awards', 'mdtf', 'dj'];
+  let modeSrc = 'normal';
+  const AW = CFG.awards || { time: '19:45', minutes: 20 };
+  function scheduleMode(now) {
+    const m = now / 60;
+    for (const s of DEMO.schedule) if (m >= parseHM(s.from) && m < parseHM(s.to)) return s.mode;
+    return 'normal';
+  }
+  function effectiveMode(now) {
+    let m = DEMO ? scheduleMode(now) : modeSrc, remaining = null;
+    if (m === 'countdown') {
+      const target = parseHM(AW.time) * 60;
+      remaining = target - now;
+      if (remaining < -1.6) { remaining = null; m = (now - target) < AW.minutes * 60 ? 'awards' : 'normal'; }
+    }
+    return { m, remaining };
+  }
+  if (!DEMO) {
+    const pm = params.get('mode');
+    if (MODES.includes(pm)) modeSrc = pm;
+    const ch = window.Channel ? window.Channel.loadTV() : null;
+    if (ch) {
+      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && MODES.includes(st.mode) && Date.now() - st.ts < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
+      window.Channel.subscribe(ch.k, ch.s, (st) => {
+        modeSrc = st.mode;
+        try { localStorage.setItem('fslrg-xmas-state', JSON.stringify(st)); } catch (e) { /* ignore */ }
+      });
+    }
+  }
+  const demoBadge = $('demoBadge');
+  if (DEMO) demoBadge.hidden = false;
+  let lastBadge = '';
+  function updateDemoBadge(d) {
+    const s = 'DEMO · x' + demoSpeed + ' · ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+    if (s !== lastBadge) { lastBadge = s; demoBadge.textContent = s; }
+  }
+
   // ================================================================ main loop
   let lastT = performance.now(), lastTick = 0;
   function tick(nowT) {
     try {
-      const dt = (nowT - lastT) / 1000; lastT = nowT;
+      const dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
       const d = new Date(wallNow());
       drawClock(d);
+      const e = effectiveMode(nightSec(d));
+      window.Modes.set(e.m);
+      window.Modes.frame(dt, e.remaining);
+      scene.mode = e.m;
       if (nowT - lastTick > 250) {
         lastTick = nowT;
         drawDate(d);
         updateDepartures(d);
-        if (nowT - slideStart > (CFG.slideSeconds || 12) * 1000) nextSlide(d, nowT);
+        if (DEMO) updateDemoBadge(d);
+        const wantDJ = e.m === 'dj';
+        if (wantDJ !== slideDJ) { slideDJ = wantDJ; slideStart = -1e9; }
+        if (nowT - slideStart > (DEMO && DEMO.slideSeconds || CFG.slideSeconds || 12) * 1000) nextSlide(d, nowT);
       }
       scene.frame(dt);
-    } catch (e) { console.error(e); }
+    } catch (err) { console.error(err); }
     requestAnimationFrame(tick);
   }
 
@@ -479,6 +565,7 @@
   setInterval(checkVersion, (CFG.versionCheckMinutes || 3) * 60 * 1000);
 
   // ================================================================ snow caps on panels
+  const caps = [];
   function snowCaps() {
     const R = (() => { let s = 99; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
     document.querySelectorAll('.panel').forEach((p) => {
@@ -502,13 +589,24 @@
       x.clearRect(0, 0, 3, H); x.clearRect(w - 3, 0, 3, H);
       x.fillStyle = '#f4f8ff'; x.fillRect(3, 3, 1, 2); x.fillRect(w - 4, 3, 1, 2);
       stage.appendChild(c);
+      caps.push({ id: p.id, c });
+      if (p.id === 'hero') c.style.opacity = '0';
     });
   }
+  // snow caps follow the panels when a show mode slides the departures down
+  window.addEventListener('modechange', (ev) => {
+    for (const k of caps) {
+      if (k.id === 'departures') k.c.style.top = ((ev.detail.takeover ? 776 : 136) - 4 * ART) + 'px';
+      if (k.id === 'hero') k.c.style.opacity = ev.detail.takeover ? '1' : '0';
+    }
+  });
 
   // ================================================================ start
   function start() {
     layout();
     snowCaps();
+    window.Modes.init();
+    if (DEMO && DEMO.events) { scene.timing = DEMO.events.timing; scene.events.nextRocket = DEMO.events.firstRocket; scene.events.nextSleigh = DEMO.events.firstSleigh; }
     if (params.get('events') === '1') { scene.events.nextRocket = 0.5; scene.events.nextSleigh = 0.2; }
     document.body.classList.add('ready');
     requestAnimationFrame((t) => { lastT = t; tick(t); });
