@@ -1,6 +1,6 @@
 /* FSLRG Christmas Party infoscreen: main app.
    URL parameters for testing:
-     ?mode=awards       force a show mode (normal | countdown | awards | mdtf | dj); only when no remote channel is paired
+     ?mode=awards       force a show mode (normal | countdown | awards | mdtfcount | mdtf | dj); only when no remote channel is paired
      ?slide=3           start at an info slide
      (the /demo/ page runs this same code with window.INFOSCREEN_DEMO = true)
      ?time=22:05        simulate the clock (Europe/Berlin wall time), runs on from there
@@ -48,22 +48,46 @@
 
   // ================================================================ demo timeline (same code, simulated night)
   const DEMO = (window.INFOSCREEN_DEMO || params.has('demo')) ? CFG.demo : null;
-  let demoSegs = [], demoTotal = 0, demoBase = 0, demoStart = performance.now(), demoPrev = 0, demoSpeed = 1;
+  let demoTab = null, demoTotal = 0, demoBase = 0, demoStart = performance.now(), demoPrev = 0, demoSpeed = 1;
   if (DEMO) {
     const w0 = new Date(Date.now() + tzOffset);
     demoBase = Date.UTC(w0.getUTCFullYear(), w0.getUTCMonth(), w0.getUTCDate());
-    let acc = 0;
-    for (const s of DEMO.segments) { const a0 = parseHM(s.from), b0 = parseHM(s.to), len = (b0 - a0) * 60 / s.speed; demoSegs.push({ a: a0, speed: s.speed, r0: acc, r1: acc + len }); acc += len; }
-    demoTotal = acc;
+    // The night is played at a base speed per segment, but eases down to ~real time around every mode switch
+    // (knots: [seconds from the switch, speed]; null = base speed). The speed curve is integrated once into a lookup table.
+    const segs = DEMO.segments.map((g) => ({ b: parseHM(g.to) * 60, v: g.speed }));
+    const S0 = parseHM(DEMO.segments[0].from) * 60, S1 = segs[segs.length - 1].b;
+    const BIG = 1e5;
+    const PRESETS = {
+      switch: [[-480, BIG], [-70, 4], [-45, 2.5], [45, 2.5], [70, 4], [480, BIG]],
+      zero: [[-480, BIG], [-70, 4], [-30, 2], [-10, 1.2], [22, 1.2], [40, 2], [90, 4], [480, BIG]]
+    };
+    const evs = (DEMO.slow || []).map((e) => ({ t: parseHM(e.at) * 60, k: e.knots || PRESETS[e.preset] || PRESETS.switch }));
+    const smooth = (u) => u * u * (3 - 2 * u);
+    const evSpeed = (e, s) => {
+      const x = s - e.t, k = e.k;
+      if (x <= k[0][0] || x >= k[k.length - 1][0]) return Infinity;
+      for (let i = 1; i < k.length; i++) if (x <= k[i][0]) { const u = smooth((x - k[i - 1][0]) / (k[i][0] - k[i - 1][0])); return Math.exp(Math.log(k[i - 1][1]) + (Math.log(k[i][1]) - Math.log(k[i - 1][1])) * u); }
+      return Infinity;
+    };
+    const DT = 0.05, sArr = [S0], vArr = [];
+    let s = S0;
+    while (s < S1 && sArr.length < 60000) {
+      let v = segs.find((g) => s < g.b) ? segs.find((g) => s < g.b).v : segs[segs.length - 1].v;
+      for (const e of evs) v = Math.min(v, evSpeed(e, s));
+      vArr.push(v); s += v * DT; sArr.push(s);
+    }
+    demoTab = { DT, s: sArr, v: vArr };
+    demoTotal = (sArr.length - 1) * DT;
+    // ?from=20:40 starts the demo at that simulated time (handy for checking one moment of the night)
+    if (params.get('from')) { const target = parseHM(params.get('from')) * 60, ix = sArr.findIndex((x) => x >= target); if (ix > 0) demoStart -= ix * DT * 1000; }
   }
   function demoWall() {
-    const t = ((performance.now() - demoStart) / 1000) % demoTotal;
+    const T = demoTab, t = ((performance.now() - demoStart) / 1000) % demoTotal;
     if (t < demoPrev) onDemoLoop();
     demoPrev = t;
-    let seg = demoSegs[demoSegs.length - 1];
-    for (const s of demoSegs) if (t < s.r1) { seg = s; break; }
-    demoSpeed = seg.speed;
-    return demoBase + (seg.a * 60 + (t - seg.r0) * seg.speed) * 1000;
+    const i = Math.min(T.v.length - 1, Math.floor(t / T.DT)), f = t / T.DT - i;
+    demoSpeed = T.v[i];
+    return demoBase + (T.s[i] + (T.s[i + 1] - T.s[i]) * f) * 1000;
   }
   function onDemoLoop() {
     document.body.classList.remove('ready');
@@ -79,7 +103,7 @@
   if (sim && !DEMO) { const b = $('simBadge'); b.hidden = false; b.textContent = 'Simulated time'; }
   $('busIcon').appendChild(PIX.element('bus', 4));
   $('holly').appendChild(PIX.element('holly', 4));
-  $('emptyArt').prepend(PIX.element('bus', 8));
+  $('emptyArt').prepend(window.Extras.asEl(window.ART.get('busBig').canvas, 4));
   $('emptyTitle').textContent = CFG.goodNight.title;
   $('emptyText').textContent = CFG.goodNight.text;
   $('emptyHint').textContent = CFG.goodNight.hint || '';
@@ -287,7 +311,7 @@
   const deps = DEP.list.map((d, i) => Object.assign({}, d, { id: i, min: parseHM(d.time) })).sort((a, b) => a.min - b.min);
   const rowsEl = $('rows'), panel = $('departures');
   const rowEls = new Map();   // id -> element
-  let rowH = 106, maxRows = 6;
+  let rowH = 100, maxRows = 6;
   const lastCall = document.createElement('div'); lastCall.className = 'lastcall'; lastCall.style.opacity = '0';
   rowsEl.append(lastCall);
 
@@ -350,6 +374,7 @@
 
     const isEmpty = upcoming.length === 0;
     if (isEmpty !== emptyShown) { emptyShown = isEmpty; $('empty').hidden = !isEmpty; rowsEl.hidden = isEmpty; document.querySelector('.dep-cols').style.visibility = isEmpty ? 'hidden' : ''; }
+    if (isEmpty) window.Extras.fill($('emptyCards'), d, { banner: true });
 
     const want = new Set(upcoming.map((x) => x.id));
     // leaving rows
@@ -387,17 +412,25 @@
         lastCall.innerHTML = '';
         const line = document.createElement('div'); line.className = 'lc-line';
         const t = document.createElement('span'); t.append('Last departure tonight: '); const b = document.createElement('b'); b.textContent = deps[deps.length - 1].time; t.append(b);
-        line.append(t);
+        line.append(PIX.element('bus', 4), t);
         const h = document.createElement('div'); h.className = 'lc-hint'; h.textContent = CFG.goodNight.hint || '';
-        lastCall.append(PIX.element('bus', 6), line);
+        const box = document.createElement('div'); box.className = 'lc-box';
+        lastCall.append(line);
         if (CFG.goodNight.hint) lastCall.append(h);
+        lastCall.append(box);
+        lastCall._box = box; lastCall._line = line;
       }
       const free = rowsEl.clientHeight - upcoming.length * rowH;
       lastCall.style.height = free + 'px';
-      lastCall.firstChild.style.display = free > 300 ? '' : 'none';
+      const tier = free >= 330 ? 'A' : free >= 175 ? 'B' : 'C';
+      if (lastCall.dataset.tier !== tier) lastCall.dataset.tier = tier;
+      lastCall._line.firstChild.style.display = free >= 140 ? '' : 'none';
+      if (tier !== 'C') window.Extras.fill(lastCall._box, d, { banner: true });
       lastCall.style.transform = 'translateY(' + (upcoming.length * rowH) + 'px)';
       lastCall.style.opacity = '1';
     } else lastCall.style.opacity = '0';
+    // the footer walk / U-Bahn lines are redundant while the big cards already show them
+    document.body.classList.toggle('big-x', (isEmpty && !takeover) || (isLast && lastCall.dataset.tier === 'A'));
   }
 
   // ================================================================ info slides
@@ -454,7 +487,7 @@
   ];
   function djSlide() {
     const s = el('div', 'slide dj'); s.dataset.k = 'dj';
-    s.append(kicker('DJ / Karaoke', 'disco', 3), el('div', 's-title', 'Party time!'), el('div', 's-text', 'The dance floor is open. Enjoy the music!'));
+    s.append(kicker('DJ / Karaoke', 'disco', 4), el('div', 's-title', 'Party time!'), el('div', 's-text', 'The dance floor is open. Enjoy the music!'));
     return s;
   }
   let slideDJ = false;
@@ -486,7 +519,7 @@
   }
 
   // ================================================================ show modes (remote control / demo schedule)
-  const MODES = ['normal', 'countdown', 'awards', 'mdtf', 'dj'];
+  const MODES = ['normal', 'countdown', 'awards', 'mdtfcount', 'mdtf', 'dj'];
   let modeSrc = 'normal';
   const AW = CFG.awards || { time: '19:45', minutes: 20 };
   function scheduleMode(now) {
@@ -494,12 +527,14 @@
     for (const s of DEMO.schedule) if (m >= parseHM(s.from) && m < parseHM(s.to)) return s.mode;
     return 'normal';
   }
+  const MD = CFG.mdtf || { time: '21:00', minutes: 120 };
+  const AFTER = { countdown: 3.4, mdtfcount: 4.8 };     // seconds after T-0 for the liftoff / takeoff before the live screen takes over
   function effectiveMode(now) {
     let m = DEMO ? scheduleMode(now) : modeSrc, remaining = null;
-    if (m === 'countdown') {
-      const target = parseHM(AW.time) * 60;
+    if (m === 'countdown' || m === 'mdtfcount') {
+      const cfg = m === 'countdown' ? AW : MD, target = parseHM(cfg.time) * 60;
       remaining = target - now;
-      if (remaining < -1.6) { remaining = null; m = (now - target) < AW.minutes * 60 ? 'awards' : 'normal'; }
+      if (remaining < -AFTER[m]) { remaining = null; m = (now - target) < cfg.minutes * 60 ? (m === 'countdown' ? 'awards' : 'mdtf') : 'normal'; }
     }
     return { m, remaining };
   }
@@ -519,7 +554,8 @@
   if (DEMO) demoBadge.hidden = false;
   let lastBadge = '';
   function updateDemoBadge(d) {
-    const s = 'DEMO · x' + demoSpeed + ' · ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+    const sp = demoSpeed >= 10 ? String(Math.round(demoSpeed)) : String(Math.round(demoSpeed * 10) / 10);
+    const s = 'DEMO · x' + sp + ' · ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
     if (s !== lastBadge) { lastBadge = s; demoBadge.textContent = s; }
   }
 
@@ -539,6 +575,7 @@
         drawDate(d);
         updateDepartures(d);
         if (DEMO) updateDemoBadge(d);
+        window.Extras.tick(d);
         const wantDJ = e.m === 'dj';
         if (wantDJ !== slideDJ) { slideDJ = wantDJ; slideStart = -1e9; }
         if (nowT - slideStart > (DEMO && DEMO.slideSeconds || CFG.slideSeconds || 12) * 1000) nextSlide(d, nowT);
@@ -606,6 +643,7 @@
     layout();
     snowCaps();
     window.Modes.init();
+    window.Extras.init({ badge, sim: !!sim || !!DEMO });
     if (DEMO && DEMO.events) { scene.timing = DEMO.events.timing; scene.events.nextRocket = DEMO.events.firstRocket; scene.events.nextSleigh = DEMO.events.firstSleigh; }
     if (params.get('events') === '1') { scene.events.nextRocket = 0.5; scene.events.nextSleigh = 0.2; }
     document.body.classList.add('ready');

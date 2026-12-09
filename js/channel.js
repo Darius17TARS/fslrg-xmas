@@ -10,7 +10,7 @@
   const NTFY = 'https://ntfy.sh/';
   const ITER = 300000;
   const SALT = 'fslrg-xmas-infoscreen|2026|v1';
-  const MODES = ['normal', 'countdown', 'awards', 'mdtf', 'dj'];
+  const MODES = ['normal', 'countdown', 'awards', 'mdtfcount', 'mdtf', 'dj'];
   const enc = new TextEncoder();
   const toHex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   const fromHex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));

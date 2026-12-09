@@ -9,7 +9,8 @@
     { id: 'normal', name: 'Normal', sub: 'Clock and timetable', icon: ['bus', 2], tone: '#bfe3ff' },
     { id: 'countdown', name: 'Awards countdown', sub: 'T-minus to 19:45, then goes live', icon: ['rocket', 2], tone: '#ffc85a' },
     { id: 'awards', name: 'FSLRG Awards · live now', sub: 'Trophy and spotlights', icon: ['trophy', 2], tone: '#ffc85a' },
-    { id: 'mdtf', name: 'MDTF · live now', sub: 'Neon sign takeover', icon: ['planet', 4], tone: '#c05cff' },
+    { id: 'mdtfcount', name: 'MDTF countdown', sub: 'T-minus until MDTF takes the stage, A340 takes off', icon: ['plane', 2], tone: '#c05cff' },
+    { id: 'mdtf', name: 'MDTF on stage', sub: 'DJ booth, neon sign and stage lights', icon: ['headphones', 3], tone: '#c05cff' },
     { id: 'dj', name: 'DJ / Party', sub: 'Disco ball and equalizer', icon: ['disco', 3], tone: '#3fbf7f' }
   ];
   const NAME = Object.fromEntries(MODES.map((m) => [m.id, m.name]));

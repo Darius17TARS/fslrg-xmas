@@ -165,6 +165,31 @@
       '.bBBBBbb.',
       '..bbbbb..'
     ],
+    // Mini A340 for the control page (generated below), nose right. 26 x 10
+    plane: (function () {
+      const W = 28, H = 11, g = Array.from({ length: H }, () => Array(W).fill('.'));
+      const h = (y, x0, x1, c) => { for (let x = x0; x <= x1; x++) g[y][x] = c; };
+      h(0, 1, 2, 'R'); h(1, 1, 3, 'R'); h(2, 2, 4, 'R'); h(3, 2, 5, 'R');            // tail fin (red)
+      h(2, 14, 16, 'v'); h(3, 12, 17, 'v');                                          // far wing
+      h(4, 2, 25, 'W'); h(5, 2, 27, 'W'); h(6, 3, 26, 'w'); h(7, 5, 24, 'v');       // fuselage: light top, belly shade
+      h(5, 4, 22, 'R');                                                              // cheat line
+      g[4][24] = 'B'; g[4][25] = 'b'; g[5][27] = 'w'; g[6][27] = '.'; g[5][26] = 'W';  // cockpit + nose
+      h(7, 12, 19, 'W'); h(8, 9, 16, 'W'); h(9, 6, 13, 'w'); g[9][6] = 'R'; g[9][7] = 'R'; // near wing sweeping back
+      h(8, 17, 20, 'W'); g[8][21] = 'k'; h(9, 17, 20, 'w');                          // inboard engine
+      h(10, 10, 13, 'W'); g[10][14] = 'k'; h(10, 9, 9, 'w');                         // outboard engine
+      return g.map((r) => r.join(''));
+    })(),
+    // Headphones icon (MDTF is the artist on the decks). 11 x 8
+    headphones: [
+      '...WWWWW...',
+      '..W.....W..',
+      '.W.......W.',
+      'W.........W',
+      'W.........W',
+      'RR.......RR',
+      'RpR.....RpR',
+      'RRR.....RRR'
+    ],
     // Little snowflake / sparkle
     sparkle: [
       '..W..',

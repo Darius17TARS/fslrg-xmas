@@ -54,6 +54,7 @@
         <h2>Departures</h2>
         <div class="dep-stop">Bus stop <b id="stopName"></b></div>
       </div>
+      <div class="wx" id="wx" hidden><div class="wx-art"></div><div class="wx-tx"><div class="wx-t"></div><div class="wx-f"></div></div></div>
       <div class="dep-holly" id="holly"></div>
     </div>
     <div class="dep-cols">
@@ -65,9 +66,13 @@
       <div class="empty-art" id="emptyArt"><span class="z z1">z</span><span class="z z2">z</span><span class="z z3">Z</span></div>
       <div class="empty-title" id="emptyTitle"></div>
       <div class="empty-text" id="emptyText"></div>
+      <div class="x-box" id="emptyCards"></div>
       <div class="empty-hint" id="emptyHint"></div>
     </div>
-    <footer class="dep-foot"><span id="disclaimer"></span><span class="dep-sim" id="simBadge" hidden></span></footer>
+    <footer class="dep-foot">
+      <div class="walk" id="walk" hidden></div>
+      <div class="foot-row"><span class="ubn" id="ubn" hidden></span><span id="disclaimer"></span><span class="dep-sim" id="simBadge" hidden></span></div>
+    </footer>
   </section>
 
   <div class="demo-badge" id="demoBadge" hidden></div>
@@ -75,12 +80,14 @@
 <div id="flash" aria-hidden="true"></div>
 
 <script>window.INFOSCREEN_DEMO = true;</script>
-<script src="js/config.js?v=2"></script>
-<script src="js/departures.js?v=2"></script>
-<script src="js/sprites.js?v=2"></script>
-<script src="js/channel.js?v=2"></script>
-<script src="js/scene.js?v=2"></script>
-<script src="js/modes.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/config.js?v=3"></script>
+<script src="js/departures.js?v=3"></script>
+<script src="js/sprites.js?v=3"></script>
+<script src="js/art.js?v=3"></script>
+<script src="js/extras.js?v=3"></script>
+<script src="js/channel.js?v=3"></script>
+<script src="js/scene.js?v=3"></script>
+<script src="js/modes.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
