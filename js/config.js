@@ -16,7 +16,7 @@ window.INFOSCREEN_CONFIG = {
     { time: '19:30', title: 'Teaching Award · HS11' },
     { time: '20:00', title: 'Karaoke · HS11' },
     { time: '21:00', title: 'MDTF live on stage · HS10' },
-    { time: '22:30', title: 'MDTF ends · party in HS10' }
+    { time: '22:30', title: 'MDTF closes · party in HS10' }
   ],
 
   // Venue: TUM campus Ottobrunn/Taufkirchen (geocoded with OpenStreetMap Nominatim: "TUM Hörsaalgebäude OTN", Willy-Messerschmitt-Straße 5)
