@@ -701,13 +701,13 @@
       const cfg = cfgOf(k), lead = cfg.leadMinutes == null ? 2 : cfg.leadMinutes, rm = roomOf(k);
       const note = rm && lead > 0 ? 'At zero, head to ' + rm + ' · ' + (k === 'countdown' ? 'starts ' : 'show starts ') + cfg.time : (cfg.time ? 'Starts ' + cfg.time : '');
       if (k === 'countdown') {
-        textEl.append(mk('div', 'h-kick', 'Mission control · Teaching Award' + dot(rm)), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the Teaching Award'), mk('div', 'h-note', note));
+        textEl.append(mk('div', 'h-kick', 'Mission control · Teaching Award'), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the Teaching Award'), mk('div', 'h-note', note));
         const ul = mk('ul', 'h-check');
         for (const [label, go] of [['Trophy polished', 720], ['Spotlights armed', 480], ['Confetti loaded', 240], ['Host on stage', 90]]) {
           const li = mk('li'); li.dataset.go = go; li.append(mk('span', 'lbl', label), mk('b', null, 'WAIT')); ul.append(li);
         }
         textEl.append(ul);
-      } else textEl.append(mk('div', 'h-kick', 'Showtime · ' + ARTIST() + dot(rm)), mk('div', 'h-tm', rm && lead > 0 ? 'T-minus · head to ' + rm + ' at zero' : 'T-minus'), mk('div', 'h-title', 'until ' + ARTIST() + ' takes the stage'));
+      } else textEl.append(mk('div', 'h-kick', 'Showtime · ' + ARTIST()), mk('div', 'h-tm', rm && lead > 0 ? 'T-minus · head to ' + rm + ' at zero' : 'T-minus'), mk('div', 'h-title', 'until ' + ARTIST() + ' takes the stage'));
     }
   }
   // after T-0 (and the liftoff / takeoff): "Head to HSxx now" until the start time
@@ -758,8 +758,9 @@
   function frame(dt, remaining, info) {
     t += dt; heroT += dt;
     if (pending !== null && performance.now() >= swapAt) { const k = pending; pending = null; enter(k); }
-    eq.style.opacity = body.dataset.mode === 'dj' ? '1' : '0';
-    eqFrame(t, body.dataset.mode === 'dj');
+    const eqOn = body.dataset.mode === 'dj' && body.dataset.slide !== 'menu';   // the menu slides need the whole panel
+    eq.style.opacity = eqOn ? '1' : '0';
+    eqFrame(t, eqOn);
     if (!drawKind) return;
     ctx.clearRect(0, 0, W, H);
     if (drawKind === 'awards') awardsFrame(dt, heroT);

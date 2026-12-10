@@ -13,10 +13,10 @@ window.INFOSCREEN_CONFIG = {
   // Times after midnight are fine ("00:30"); the evening counts as one night.
   // Leave empty [] to hide the slide.
   program: [
-    { time: '19:30', title: 'Teaching Award · HS10' },
-    { time: '20:00', title: 'Karaoke · HS10' },
-    { time: '21:00', title: 'MDTF live on stage · HS11' },
-    { time: '22:30', title: 'MDTF ends · party in HS11' }
+    { time: '19:30', title: 'Teaching Award · HS11' },
+    { time: '20:00', title: 'Karaoke · HS11' },
+    { time: '21:00', title: 'MDTF live on stage · HS10' },
+    { time: '22:30', title: 'MDTF ends · party in HS10' }
   ],
 
   // Venue: TUM campus Ottobrunn/Taufkirchen (geocoded with OpenStreetMap Nominatim: "TUM Hörsaalgebäude OTN", Willy-Messerschmitt-Straße 5)
@@ -53,7 +53,7 @@ window.INFOSCREEN_CONFIG = {
 
   // MDTF countdown mode: counts down to this time (the artist takes the stage), the plane takes off, then the on-stage screen
   // stays on for 'minutes' minutes and falls back to normal.
-  // leadMinutes: the T-minus reaches zero this many minutes BEFORE the start time ("Head to HS11 now" until then),
+  // leadMinutes: the T-minus reaches zero this many minutes BEFORE the start time ("Head to HS10 now" until then),
   // so people can walk to the room. 0 = zero exactly at the start.
   mdtf: { time: '21:00', minutes: 90, leadMinutes: 2 },   // MDTF takes the stage 21:00; T-0 at 20:58; on-stage screen until 22:30 (MDTF end)
 
@@ -66,7 +66,7 @@ window.INFOSCREEN_CONFIG = {
   trumpet: { first: 8, min: 30, max: 60 },
 
   // Rooms (shown on the countdowns, the live screens, the party slide and the program)
-  rooms: { awards: 'HS10', karaoke: 'HS10', mdtf: 'HS11', party: 'HS11' },
+  rooms: { awards: 'HS11', karaoke: 'HS11', mdtf: 'HS10', party: 'HS10' },
 
   // Rotating info panel (bottom left)
   slideSeconds: 12,
@@ -76,6 +76,35 @@ window.INFOSCREEN_CONFIG = {
     text: 'Your student council for aerospace and geodesy at TUM.',
     socials: 'fslrg.de · Instagram @fslrg_tum'
   },
+  // Party menu (rotating info panel; also in the DJ / Party screen's rotation). One entry per slide.
+  // icon = pixel sprite name (js/menuart.js), price = text as shown, note = small line under the item, steam = calm steam animation.
+  // Leave pages empty [] to hide the menu slides.
+  menu: {
+    dwellFactor: 1.3,        // menu slides stay this much longer than a normal slide (slideSeconds x factor)
+    pages: [
+      { title: 'Menu · Food', items: [
+        { icon: 'waffle', name: 'Waffle', price: '€1.00' },
+        { icon: 'crepe', name: 'Crêpe', price: '€1.00', note: 'Banana, Nutella or cherry: +€0.25 each' },
+        { icon: 'hotdog', name: 'Hot Dog', price: '€1.50' }
+      ] },
+      { title: 'Menu · Drinks', cols: 2, items: [
+        { icon: 'longdrink', name: 'Longdrinks', price: '€2.00' },
+        { icon: 'beer', name: 'Beer', price: '€1.50' },
+        { icon: 'spezi', name: 'Spezi', price: '€1.50' },
+        { icon: 'shot', name: 'Shots', price: '€1.50' }
+      ] },
+      { title: 'Menu · Warm and punch', items: [
+        { icon: 'gluehwein', name: 'Glühwein', price: '€1.50', note: 'With a shot: +€0.50', steam: true },
+        { icon: 'cocoa', name: 'Hot Chocolate', price: '€1.50', steam: true },
+        { icon: 'punch', name: 'Punch', price: '€1.00' }
+      ] }
+    ],
+    notes: { title: 'Good to know', items: [
+      { icon: 'card', name: 'Only card payments!' },
+      { icon: 'drop', name: 'Tap water is free.' }
+    ] }
+  },
+
   facts: [
     { title: 'Apollo 8, 1968', text: 'On Christmas Eve 1968 the first humans orbited the Moon. It gave us the famous "Earthrise" photo.' },
     { title: 'Jingle Bells in orbit', text: 'In December 1965 the crew of Gemini 6A played "Jingle Bells" on harmonica and bells: the first music in space.' },
@@ -116,9 +145,9 @@ window.INFOSCREEN_CONFIG = {
     // Slow-motion windows. knots: [simulated seconds from 'at', speed]; the speed eases smoothly between knots and is
     // capped by the segment speed. Only the demo does this; the real screen runs at real time.
     slow: [
-      { at: '19:28', knots: [[-600, 1e5], [-30, 80], [-12, 12], [-6, 2.5], [-3.2, 1], [3.0, 1], [6, 6], [16, 8], [24, 20], [40, 1e5]] },     // rocket lifts off, "Head to HS10 now"
+      { at: '19:28', knots: [[-600, 1e5], [-30, 80], [-12, 12], [-6, 2.5], [-3.2, 1], [3.0, 1], [6, 6], [16, 8], [24, 20], [40, 1e5]] },     // rocket lifts off, "Head to HS11 now"
       { at: '19:30', knots: [[-600, 1e5], [-16, 40], [-4, 6], [0, 3], [6, 3], [12, 10], [30, 1e5]] },                          // Awards live
-      { at: '20:58', knots: [[-600, 1e5], [-60, 100], [-36, 25], [-24, 7], [-18, 2.2], [-14.6, 1], [3.2, 1], [7, 6], [18, 9], [28, 25], [45, 1e5]] }, // A340 roll, rotation, take-off, "Head to HS11 now"
+      { at: '20:58', knots: [[-600, 1e5], [-60, 100], [-36, 25], [-24, 7], [-18, 2.2], [-14.6, 1], [3.2, 1], [7, 6], [18, 9], [28, 25], [45, 1e5]] }, // A340 roll, rotation, take-off, "Head to HS10 now"
       { at: '21:00', knots: [[-600, 1e5], [-14, 40], [-6, 6], [-2.5, 1.6], [-0.8, 1], [10.2, 1], [15, 6], [22, 15], [40, 1e5]] },                          // MDTF on stage + trumpet
       { at: '22:01', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // the 22:00 row slides off
       { at: '22:30', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // back to DJ

@@ -8,9 +8,9 @@
   const MODES = [
     { id: 'auto', name: 'Auto (follow schedule)', sub: 'Countdowns start by themselves 15 min before each event', icon: ['sparkle', 3], tone: '#7ff0ff' },
     { id: 'normal', name: 'Normal', sub: 'Clock and timetable', icon: ['bus', 2], tone: '#bfe3ff' },
-    { id: 'countdown', name: 'Teaching Award countdown', sub: 'T-0 at 19:28, "Head to HS10", live at 19:30', icon: ['rocket', 2], tone: '#ffc85a' },
+    { id: 'countdown', name: 'Teaching Award countdown', sub: 'T-0 at 19:28, "Head to HS11", live at 19:30', icon: ['rocket', 2], tone: '#ffc85a' },
     { id: 'awards', name: 'Teaching Award · live now', sub: 'Trophy and spotlights', icon: ['trophy', 2], tone: '#ffc85a' },
-    { id: 'mdtfcount', name: 'MDTF countdown', sub: 'T-0 at 20:58 (A340 takes off), "Head to HS11", live at 21:00', icon: ['plane', 2], tone: '#c05cff' },
+    { id: 'mdtfcount', name: 'MDTF countdown', sub: 'T-0 at 20:58 (A340 takes off), "Head to HS10", live at 21:00', icon: ['plane', 2], tone: '#c05cff' },
     { id: 'mdtf', name: 'MDTF on stage', sub: 'DJ booth, neon sign and stage lights', icon: ['headphones', 3], tone: '#c05cff' },
     { id: 'dj', name: 'DJ / Party', sub: 'Disco ball and equalizer', icon: ['disco', 3], tone: '#3fbf7f' }
   ];

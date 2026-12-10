@@ -433,6 +433,36 @@
   let slideIdx = (parseInt(params.get('slide'), 10) || 0) - 1, slideStart = -1e9, factIdx = 0, currentSlide = null;
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function kicker(text, sprite, scale) { const k = el('div', 's-kicker'); if (sprite) k.append(PIX.element(sprite, scale || 4)); k.append(text); return k; }
+  // ---- party menu: one slide per page of CFG.menu (icon + name + price rows), see config.js
+  function menuPages() { const M = CFG.menu; return M && M.pages && M.pages.length ? M : null; }
+  // text with the euro sign drawn as a pixel sprite (kind 'price' or 'note')
+  function euroText(node, text, kind) {
+    text.split('€').forEach((part, i) => {
+      if (i > 0) { const c = PIX.element(kind === 'price' ? 'euro6' : 'euro7', kind === 'price' ? 4 : 2, 'euro'); node.append(c); }
+      if (part) node.append(document.createTextNode(part));
+    });
+    return node;
+  }
+  function menuSlide(n) {
+    const M = menuPages(); if (!M) return null;
+    const page = n === 'notes' ? M.notes : M.pages[n];
+    if (!page) return null;
+    const s = el('div', 'slide menu' + (page.cols === 2 ? ' menu2' : '') + (n === 'notes' ? ' menu-notes' : ''));
+    s.dataset.k = 'menu'; s.dataset.dwell = String(M.dwellFactor || 1.3);
+    const g = el('div', 'menu-list');
+    for (const it of page.items) {
+      const row = el('div', 'm-row');
+      const ic = el('div', 'm-ic'); if (PIX.SPRITES[it.icon]) ic.append(PIX.element(it.icon, 4));
+      if (it.steam) { ic.classList.add('steam'); ic.append(el('i', 's1'), el('i', 's2')); }
+      const tx = el('div', 'm-tx'); tx.append(el('div', 'm-name', it.name));
+      if (it.note) tx.append(euroText(el('div', 'm-note'), it.note, 'note'));
+      row.append(ic, tx);
+      if (it.price) row.append(euroText(el('div', 'm-price'), it.price, 'price'));
+      g.append(row);
+    }
+    s.append(kicker(page.title, 'star5'), g);
+    return s;
+  }
   const SLIDES = [
     function greeting(d) {
       const s = el('div', 'slide');
@@ -468,6 +498,10 @@
       s.append(kicker('Tonight', 'star5'), g);
       return s;
     },
+    function menuFood(d) { return menuSlide(0); },
+    function menuDrinks(d) { return menuSlide(1); },
+    function menuWarm(d) { return menuSlide(2); },
+    function menuNotes(d) { return menuSlide('notes'); },
     function fact(d) {
       const f = CFG.facts[factIdx++ % CFG.facts.length];
       const s = el('div', 'slide');
@@ -486,30 +520,37 @@
     s.append(kicker('DJ / Karaoke', 'disco', 4), el('div', 's-title', 'Party time!'), el('div', 's-text', RM.party ? 'Dance floor in ' + RM.party + (RM.karaoke ? ' · Karaoke in ' + RM.karaoke : '') : 'The dance floor is open. Enjoy the music!'));
     return s;
   }
-  let slideDJ = false;
+  let slideDJ = false, djStep = -1;
+  const menuPageCount = () => { const M = menuPages(); return M ? M.pages.length + (M.notes && M.notes.items && M.notes.items.length ? 1 : 0) : 0; };
+  function showSlide(s, tnow) {
+    const old = currentSlide;
+    slidesEl.append(s); s.getBoundingClientRect(); s.classList.add('on');
+    if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
+    currentSlide = s; slideStart = tnow; dotsEl.textContent = '';
+    document.body.dataset.slide = s.dataset.k || '';
+  }
   function nextSlide(d, tnow) {
     if (slideDJ) {
-      if (currentSlide && currentSlide.dataset.k === 'dj') { slideStart = tnow; return; }
-      const s = djSlide(), old = currentSlide;
-      slidesEl.append(s); s.getBoundingClientRect(); s.classList.add('on');
-      if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
-      currentSlide = s; slideStart = tnow; dotsEl.textContent = '';
+      // DJ / Party screen: the party slide, then the menu pages, round and round
+      const n = menuPageCount();
+      if (!(currentSlide && (currentSlide.dataset.k === 'dj' || currentSlide.dataset.k === 'menu'))) djStep = -1;   // just arrived
+      djStep = (djStep + 1) % (n + 1);
+      const s = djStep === 0 ? djSlide() : menuSlide(djStep - 1 < (menuPages() ? menuPages().pages.length : 0) ? djStep - 1 : 'notes');
+      showSlide(s || djSlide(), tnow);
+      const dots = n + 1;
+      for (let i = 0; i < dots; i++) { const dot = document.createElement('i'); if (i === djStep) dot.className = 'on'; dotsEl.append(dot); }
       return;
     }
     for (let tries = 0; tries < SLIDES.length; tries++) {
       slideIdx = (slideIdx + 1) % SLIDES.length;
       const s = SLIDES[slideIdx](d);
       if (!s) continue;
-      const old = currentSlide;
-      slidesEl.append(s);
-      s.getBoundingClientRect();
-      s.classList.add('on');
-      if (old) { old.classList.remove('on'); setTimeout(() => old.remove(), 900); }
-      currentSlide = s;
-      slideStart = tnow;
-      dotsEl.textContent = '';
-      const active = SLIDES.map((f, i) => i).filter((i) => !(i === 2 && !(CFG.program && CFG.program.length)));
-      for (const i of active) { const dot = document.createElement('i'); if (i === slideIdx) dot.className = 'on'; dotsEl.append(dot); }
+      showSlide(s, tnow);
+      for (let i = 0; i < SLIDES.length; i++) {
+        if (i === 2 && !(CFG.program && CFG.program.length)) continue;
+        if (i >= 3 && i <= 6 && i - 3 >= menuPageCount()) continue;
+        const dot = document.createElement('i'); if (i === slideIdx) dot.className = 'on'; dotsEl.append(dot);
+      }
       return;
     }
   }
@@ -603,7 +644,7 @@
         window.Extras.tick(d);
         const wantDJ = e.m === 'dj';
         if (wantDJ !== slideDJ) { slideDJ = wantDJ; slideStart = -1e9; }
-        if (nowT - slideStart > (DEMO && DEMO.slideSeconds || CFG.slideSeconds || 12) * 1000) nextSlide(d, nowT);
+        if (nowT - slideStart > (DEMO && DEMO.slideSeconds || CFG.slideSeconds || 12) * 1000 * (currentSlide && parseFloat(currentSlide.dataset.dwell) || 1)) nextSlide(d, nowT);
       }
       scene.frame(dt);
     } catch (err) { console.error(err); }
