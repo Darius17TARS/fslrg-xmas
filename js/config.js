@@ -13,9 +13,10 @@ window.INFOSCREEN_CONFIG = {
   // Times after midnight are fine ("00:30"); the evening counts as one night.
   // Leave empty [] to hide the slide.
   program: [
-    { time: '19:45', title: 'FSLRG Awards · HS10' },
+    { time: '19:30', title: 'Teaching Award · HS10' },
+    { time: '20:00', title: 'Karaoke · HS10' },
     { time: '21:00', title: 'MDTF live on stage · HS11' },
-    { time: '23:55', title: 'Program ends' }
+    { time: '22:30', title: 'MDTF ends · party in HS11' }
   ],
 
   // Venue: TUM campus Ottobrunn/Taufkirchen (geocoded with OpenStreetMap Nominatim: "TUM Hörsaalgebäude OTN", Willy-Messerschmitt-Straße 5)
@@ -46,11 +47,11 @@ window.INFOSCREEN_CONFIG = {
   // stays on for 'minutes' minutes and falls back to normal.
   // leadMinutes: the T-minus reaches zero this many minutes BEFORE the start time ("Head to HS11 now" until then),
   // so people can walk to the room. 0 = zero exactly at the start.
-  mdtf: { time: '21:00', minutes: 120, leadMinutes: 2 },
+  mdtf: { time: '21:00', minutes: 90, leadMinutes: 2 },   // MDTF takes the stage 21:00; T-0 at 20:58; on-stage screen until 22:30 (MDTF end)
 
   // Awards countdown mode: counts down to this time, flips to "live" by itself
   // and falls back to normal 'minutes' minutes later.
-  awards: { time: '19:45', minutes: 20, leadMinutes: 2 },
+  awards: { time: '19:30', minutes: 30, leadMinutes: 2 },   // Teaching Award starts 19:30; T-0 at 19:28; live screen until 20:00 (karaoke)
 
   // MDTF's trumpet meme: he picks up the trumpet and plays a few bars. first = seconds after the on-stage screen appears,
   // then every min..max seconds.
@@ -104,20 +105,20 @@ window.INFOSCREEN_CONFIG = {
     ],
     // Which show mode is on at which simulated time (the live screen takes it from the control page instead)
     schedule: [
-      { from: '19:30', to: '20:05', mode: 'countdown' },   // T-0 at 19:43, go to HS10, Awards live at 19:45
-      { from: '20:05', to: '20:45', mode: 'dj' },
-      { from: '20:45', to: '23:00', mode: 'mdtfcount' },   // T-0 at 20:58, go to HS11, MDTF on stage at 21:00
-      { from: '23:00', to: '23:55', mode: 'dj' }
+      { from: '19:15', to: '20:00', mode: 'countdown' },   // Teaching Award countdown, T-0 at 19:28, go to HS10, live at 19:30
+      { from: '20:00', to: '20:45', mode: 'dj' },          // karaoke starts 20:00 (HS10), DJ / party
+      { from: '20:45', to: '22:30', mode: 'mdtfcount' },   // T-0 at 20:58, go to HS11, MDTF on stage at 21:00
+      { from: '22:30', to: '23:55', mode: 'dj' }           // MDTF end 22:30: back to DJ / party
     ],
     // Slow-motion windows. knots: [simulated seconds from 'at', speed]; the speed eases smoothly between knots and is
     // capped by the segment speed. Only the demo does this; the real screen runs at real time.
     slow: [
-      { at: '19:43', knots: [[-600, 1e5], [-30, 80], [-12, 12], [-6, 2.5], [-3.2, 1], [3.0, 1], [6, 6], [16, 8], [24, 20], [40, 1e5]] },     // rocket lifts off, "Head to HS10 now"
-      { at: '19:45', knots: [[-600, 1e5], [-16, 40], [-4, 6], [0, 3], [6, 3], [12, 10], [30, 1e5]] },                          // Awards live
+      { at: '19:28', knots: [[-600, 1e5], [-30, 80], [-12, 12], [-6, 2.5], [-3.2, 1], [3.0, 1], [6, 6], [16, 8], [24, 20], [40, 1e5]] },     // rocket lifts off, "Head to HS10 now"
+      { at: '19:30', knots: [[-600, 1e5], [-16, 40], [-4, 6], [0, 3], [6, 3], [12, 10], [30, 1e5]] },                          // Awards live
       { at: '20:58', knots: [[-600, 1e5], [-60, 100], [-36, 25], [-24, 7], [-18, 2.2], [-14.6, 1], [3.2, 1], [7, 6], [18, 9], [28, 25], [45, 1e5]] }, // A340 roll, rotation, take-off, "Head to HS11 now"
       { at: '21:00', knots: [[-600, 1e5], [-14, 40], [-6, 6], [-2.5, 1.6], [-0.8, 1], [10.2, 1], [15, 6], [22, 15], [40, 1e5]] },                          // MDTF on stage + trumpet
       { at: '22:01', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // the 22:00 row slides off
-      { at: '23:00', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // back to DJ
+      { at: '22:30', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // back to DJ
       { at: '02:13', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] },                              // last bus
       { at: '02:15', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] }                               // no more departures
     ],

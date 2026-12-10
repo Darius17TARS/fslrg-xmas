@@ -694,14 +694,14 @@
     if (k === 'awards' || k === 'mdtf') {
       const live = mk('div', 'h-live'); live.append(mk('i'), k === 'mdtf' ? 'Live on stage' : 'Live now'); if (roomOf(k)) live.append(mk('b', 'h-rm', roomOf(k)));
       textEl.append(live);
-      if (k === 'awards') textEl.append(mk('div', 'h-title', 'FSLRG Awards'), mk('div', 'h-sub', 'The ceremony is on' + (RM.awards ? ' in ' + RM.awards : '') + '. Cheer for the winners!'));
+      if (k === 'awards') textEl.append(mk('div', 'h-title', 'Teaching Award'), mk('div', 'h-sub', 'The ceremony is on' + (RM.awards ? ' in ' + RM.awards : '') + '. Cheer for the winners!'));
       else textEl.append(mk('div', 'h-name', 'Mike Digs The Funk'), mk('div', 'h-sub', 'On the decks: ' + ARTIST()));
-      textEl.setAttribute('aria-label', (k === 'awards' ? 'FSLRG Awards, live now' : ARTIST() + ' (Mike Digs The Funk), live on stage') + dot(roomOf(k)));
+      textEl.setAttribute('aria-label', (k === 'awards' ? 'Teaching Award, live now' : ARTIST() + ' (Mike Digs The Funk), live on stage') + dot(roomOf(k)));
     } else if (k === 'countdown' || k === 'mdtfcount') {
       const cfg = cfgOf(k), lead = cfg.leadMinutes == null ? 2 : cfg.leadMinutes, rm = roomOf(k);
       const note = rm && lead > 0 ? 'At zero, head to ' + rm + ' · ' + (k === 'countdown' ? 'starts ' : 'show starts ') + cfg.time : (cfg.time ? 'Starts ' + cfg.time : '');
       if (k === 'countdown') {
-        textEl.append(mk('div', 'h-kick', 'Mission control · Awards' + dot(rm)), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the FSLRG Awards'), mk('div', 'h-note', note));
+        textEl.append(mk('div', 'h-kick', 'Mission control · Teaching Award' + dot(rm)), mk('div', 'h-tm', 'T-minus'), mk('div', 'h-title', 'to the Teaching Award'), mk('div', 'h-note', note));
         const ul = mk('ul', 'h-check');
         for (const [label, go] of [['Trophy polished', 720], ['Spotlights armed', 480], ['Confetti loaded', 240], ['Host on stage', 90]]) {
           const li = mk('li'); li.dataset.go = go; li.append(mk('span', 'lbl', label), mk('b', null, 'WAIT')); ul.append(li);
@@ -717,11 +717,11 @@
     textEl.textContent = '';
     textEl.className = 'hero-text k-' + k + ' go';
     goSub = mk('div', 'h-gosub'); goSubTxt = '';
-    textEl.append(mk('div', 'h-kick', k === 'countdown' ? 'Mission control · Awards' : 'Showtime · ' + ARTIST()), mk('div', 'h-room', rm), mk('div', 'h-title', 'Head to ' + rm + ' now'), goSub);
+    textEl.append(mk('div', 'h-kick', k === 'countdown' ? 'Mission control · Teaching Award' : 'Showtime · ' + ARTIST()), mk('div', 'h-room', rm), mk('div', 'h-title', 'Head to ' + rm + ' now'), goSub);
     textEl.dataset.go = '1';
   }
   function updateGo(k, untilStart) {
-    const s = (k === 'countdown' ? 'The FSLRG Awards start' : ARTIST() + ' takes the stage') + ' in ' + fmtRemaining(untilStart);
+    const s = (k === 'countdown' ? 'The Teaching Award starts' : ARTIST() + ' takes the stage') + ' in ' + fmtRemaining(untilStart);
     if (s !== goSubTxt) { goSubTxt = s; goSub.textContent = s; }
   }
 

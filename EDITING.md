@@ -1,7 +1,7 @@
 # FSLRG Christmas Party infoscreen
 
 - Live TV page: https://darius17tars.github.io/fslrg-xmas/  (open fullscreen with F11; open the TV link from the control page once)
-- Demo (whole night in ~11 min, loops; the clock eases down to about real time around every mode change so the T-minus animations are visible; `?from=20:50` jumps to a moment): https://darius17tars.github.io/fslrg-xmas/demo/
+- Demo (whole night in ~2 min, loops; the clock eases down to about real time around every mode change so the T-minus animations are visible; `?from=20:50` jumps to a moment): https://darius17tars.github.io/fslrg-xmas/demo/
 
 ## Edit
 - **Bus times**: `js/departures.js`, one line per bus. Times after midnight count as the same party night.
@@ -13,10 +13,10 @@
 - The TV remembers the channel in localStorage; reloads keep the last mode. Without the link the TV simply runs in Normal mode.
 - Messages travel over ntfy.sh as signed JSON; the TV ignores anything not signed with the key from the link.
 - Change the password: `INFOSCREEN_ADMIN_PASSWORD=... node tools/make-verifier.js ctrl-<random>/control.js` (updates only the verifier), push, and open a new TV link.
-- Modes: Normal, Awards countdown (T-minus to `awards.time`, flips to live by itself), FSLRG Awards live, MDTF countdown (T-minus until MDTF takes the stage at `mdtf.time`, A340 takes off at T-0, flips to the on-stage screen by itself), MDTF on stage (the artist at the decks), DJ / Party. MDTF is the artist, not an event.
+- Modes: Normal, Teaching Award countdown (T-minus to `awards.time`, flips to live by itself), Teaching Award live, MDTF countdown (T-minus until MDTF takes the stage at `mdtf.time`, A340 takes off at T-0, flips to the on-stage screen by itself), MDTF on stage (the artist at the decks), DJ / Party. MDTF is the artist, not an event.
 
 ## Extras (all in `js/config.js`)
-- **Rooms and the 2-minute head start**: `rooms` in `js/config.js` (Awards + karaoke = HS10, MDTF + party = HS11) are shown on the countdowns, live screens, party slide and program. `awards.leadMinutes` / `mdtf.leadMinutes` (default 2): the T-minus reaches zero that many minutes BEFORE `time` (rocket lift-off / A340 take-off), then "Head to HSxx now" with a live "starts in" timer until `time`, then the live screen. Set 0 to count down exactly to the start. `trumpet`: when MDTF grabs his trumpet on the stage screen (first / min / max seconds).
+- **Rooms and the 2-minute head start**: `rooms` in `js/config.js` (Teaching Award + karaoke = HS10, MDTF + party = HS11) are shown on the countdowns, live screens, party slide and program. `awards.leadMinutes` / `mdtf.leadMinutes` (default 2): the T-minus reaches zero that many minutes BEFORE `time` (rocket lift-off / A340 take-off), then "Head to HSxx now" with a live "starts in" timer until `time`, then the live screen. Set 0 to count down exactly to the start. `trumpet`: when MDTF grabs his trumpet on the stage screen (first / min / max seconds).
 - **Walk** (label "Walk"; `walk.items`, shown on the full departures board only: normal, last bus, no more departures, DJ; hidden while the slim strip is up) (`walk.items`): hardcoded, NOT live. Routed once on 2026-12-09 with routing.openstreetmap.de (routed-foot, OSRM) from Willy-Messerschmitt-Straße 5 to Neuperlach Süd, Neubiberg and Ottobrunn (S). Times are the router's, not a promise.
 - **Outside temperature** (`venue`, `weather`): live from Open-Meteo (no key), refreshed every 10 min; hourly forecast is used for the simulated time. If it cannot be reached the temperature is hidden (or shown with its age after a while).
 - **U-Bahn notice** (`uBahn`): MVG runs the U-Bahn all night on Friday and Saturday nights (and before holidays), every 30 min, since 3 Jan 2025 (muenchen.de, SZ.de). `mode: 'auto'` shows it when the party evening is a Friday or Saturday according to the TV's clock; `'on'` / `'off'` force it. No date is hardcoded.
