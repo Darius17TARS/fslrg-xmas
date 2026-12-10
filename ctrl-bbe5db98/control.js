@@ -6,6 +6,7 @@
   const VERIFY = '8e617c513604972012b43552ce8bf494328f149278e851a5f6414d1929855877';
   const $ = (id) => document.getElementById(id);
   const MODES = [
+    { id: 'auto', name: 'Auto (follow schedule)', sub: 'Countdowns start by themselves 15 min before each event', icon: ['sparkle', 3], tone: '#7ff0ff' },
     { id: 'normal', name: 'Normal', sub: 'Clock and timetable', icon: ['bus', 2], tone: '#bfe3ff' },
     { id: 'countdown', name: 'Teaching Award countdown', sub: 'T-0 at 19:28, "Head to HS10", live at 19:30', icon: ['rocket', 2], tone: '#ffc85a' },
     { id: 'awards', name: 'Teaching Award · live now', sub: 'Trophy and spotlights', icon: ['trophy', 2], tone: '#ffc85a' },
@@ -55,7 +56,7 @@
       b.classList.toggle('on', b.dataset.mode === active);
       b.classList.toggle('pending', b.dataset.mode === pending);
     }
-    $('nowName').textContent = active ? NAME[active] : (online ? 'Normal' : '…');
+    $('nowName').textContent = active && active !== 'auto' ? NAME[active] : (online ? 'Auto (follow schedule)' : '…');
     $('dot').className = online ? 'ok' : 'off';
     const t = activeTs ? new Date(activeTs) : null;
     $('nowSub').textContent = !online ? 'Offline. Retrying…' : t ? 'Set at ' + t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Connected. No mode set yet.';

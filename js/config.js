@@ -43,6 +43,14 @@ window.INFOSCREEN_CONFIG = {
   // The artist playing on stage (MDTF is the name of the DJ / live act)
   artist: 'MDTF',
 
+  // Automatic schedule on the live TV and in the demo (no button needed):
+  // each countdown screen starts countdownStartMinutes BEFORE its event (Teaching Award 19:30 -> 19:15, MDTF 21:00 -> 20:45),
+  // T-0 is leadMinutes before the event, then "Head to HSxx", the live screen until start + minutes, then DJ / Party.
+  countdownStartMinutes: 15,
+  djUntil: '23:55',          // after this the DJ / Party screen gives way to the normal rotating slides
+  // Party date 'YYYY-MM-DD' = the evening the party starts. Empty = the automatic schedule runs every day.
+  partyDate: '',
+
   // MDTF countdown mode: counts down to this time (the artist takes the stage), the plane takes off, then the on-stage screen
   // stays on for 'minutes' minutes and falls back to normal.
   // leadMinutes: the T-minus reaches zero this many minutes BEFORE the start time ("Head to HS11 now" until then),
@@ -103,13 +111,8 @@ window.INFOSCREEN_CONFIG = {
       { from: '23:55', to: '01:20', speed: 1500 },
       { from: '01:20', to: '02:45', speed: 1500 }
     ],
-    // Which show mode is on at which simulated time (the live screen takes it from the control page instead)
-    schedule: [
-      { from: '19:15', to: '20:00', mode: 'countdown' },   // Teaching Award countdown, T-0 at 19:28, go to HS10, live at 19:30
-      { from: '20:00', to: '20:45', mode: 'dj' },          // karaoke starts 20:00 (HS10), DJ / party
-      { from: '20:45', to: '22:30', mode: 'mdtfcount' },   // T-0 at 20:58, go to HS11, MDTF on stage at 21:00
-      { from: '22:30', to: '23:55', mode: 'dj' }           // MDTF end 22:30: back to DJ / party
-    ],
+    // The demo follows the same automatic schedule as the live TV (built in app.js from the event times,
+    // countdownStartMinutes and djUntil).
     // Slow-motion windows. knots: [simulated seconds from 'at', speed]; the speed eases smoothly between knots and is
     // capped by the segment speed. Only the demo does this; the real screen runs at real time.
     slow: [

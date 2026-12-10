@@ -515,11 +515,36 @@
 
   // ================================================================ show modes (remote control / demo schedule)
   const MODES = ['normal', 'countdown', 'awards', 'mdtfcount', 'mdtf', 'dj'];
-  let modeSrc = 'normal';
+  const CTRL_MODES = MODES.concat(['auto']);
+  let modeSrc = 'auto';   // 'auto' = follow the automatic schedule; anything else = manual override from the control page
   const AW = CFG.awards || { time: '19:45', minutes: 20 };
+  const MD0 = CFG.mdtf || { time: '21:00', minutes: 120 };
+  // Automatic schedule, built from the event times: each countdown starts countdownStartMinutes BEFORE its event.
+  const hm = (mins) => { mins = ((mins % 1440) + 1440) % 1440; return pad2(Math.floor(mins / 60)) + ':' + pad2(mins % 60); };
+  const AUTO = (() => {
+    const lead = CFG.countdownStartMinutes == null ? 15 : CFG.countdownStartMinutes;
+    const awS = parseHM(AW.time), awE = awS + (AW.minutes == null ? 30 : AW.minutes);
+    const mdS = parseHM(MD0.time), mdE = mdS + (MD0.minutes == null ? 90 : MD0.minutes);
+    const djEnd = parseHM(CFG.djUntil || '23:55');
+    return [
+      { from: hm(awS - lead), to: hm(awE), mode: 'countdown' },   // Teaching Award countdown -> live
+      { from: hm(awE), to: hm(mdS - lead), mode: 'dj' },          // karaoke / party
+      { from: hm(mdS - lead), to: hm(mdE), mode: 'mdtfcount' },   // MDTF countdown -> on stage
+      { from: hm(mdE), to: hm(djEnd), mode: 'dj' }                // after MDTF ends: DJ / party
+    ];
+  })();
+  // Party date: the automatic schedule only runs on that party night (12:00 that day .. 11:59 next day). Empty = every day.
+  function isPartyNight(d) {
+    const pd = CFG.partyDate;
+    if (!pd) return true;
+    const e = new Date(d.getTime());
+    if (e.getUTCHours() < 12) e.setUTCDate(e.getUTCDate() - 1);
+    const iso = e.getUTCFullYear() + '-' + pad2(e.getUTCMonth() + 1) + '-' + pad2(e.getUTCDate());
+    return iso === pd;
+  }
   function scheduleMode(now) {
     const m = now / 60;
-    for (const s of DEMO.schedule) if (m >= parseHM(s.from) && m < parseHM(s.to)) return s.mode;
+    for (const s of AUTO) if (m >= parseHM(s.from) && m < parseHM(s.to)) return s.mode;
     return 'normal';
   }
   const MD = CFG.mdtf || { time: '21:00', minutes: 120 };
@@ -527,8 +552,8 @@
   // The countdown reaches T-0 'leadMinutes' (default 2) BEFORE the start time so people can walk to the room:
   // T-0 -> liftoff / takeoff -> "Head to HSxx now" until the start time -> live screen.
   const leadSec = (cfg) => (cfg.leadMinutes == null ? 2 : cfg.leadMinutes) * 60;
-  function effectiveMode(now) {
-    let m = DEMO ? scheduleMode(now) : modeSrc, remaining = null, go = false, untilStart = 0;
+  function effectiveMode(now, d) {
+    let m = (DEMO || modeSrc === 'auto') ? (d && !DEMO && !isPartyNight(d) ? 'normal' : scheduleMode(now)) : modeSrc, remaining = null, go = false, untilStart = 0;
     if (m === 'countdown' || m === 'mdtfcount') {
       const cfg = m === 'countdown' ? AW : MD, start = parseHM(cfg.time) * 60, t0 = start - leadSec(cfg);
       remaining = t0 - now; untilStart = start - now;
@@ -539,12 +564,12 @@
   }
   if (!DEMO) {
     const pm = params.get('mode');
-    if (MODES.includes(pm)) modeSrc = pm;
+    if (CTRL_MODES.includes(pm)) modeSrc = pm;
     const ch = window.Channel ? window.Channel.loadTV() : null;
     if (ch) {
-      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && MODES.includes(st.mode) && Date.now() - st.ts < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
+      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && CTRL_MODES.includes(st.mode) && Date.now() - st.ts < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
       window.Channel.subscribe(ch.k, ch.s, (st) => {
-        modeSrc = st.mode;
+        if (CTRL_MODES.includes(st.mode)) modeSrc = st.mode;
         try { localStorage.setItem('fslrg-xmas-state', JSON.stringify(st)); } catch (e) { /* ignore */ }
       });
     }
@@ -565,7 +590,7 @@
       const dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
       const d = new Date(wallNow());
       drawClock(d);
-      const e = effectiveMode(nightSec(d));
+      const e = effectiveMode(nightSec(d), d);
       window.Modes.set(e.m);
       window.Modes.frame(dt, e.remaining, e);
       scene.mode = e.m;
