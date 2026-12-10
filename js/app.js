@@ -21,7 +21,8 @@
     for (const part of FMT.formatToParts(new Date(ms))) p[part.type] = part.value;
     return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) + (ms % 1000);
   }
-  let tzOffset = berlinWall(Date.now()) - Date.now(), tzCheckedAt = Date.now();
+  const netNow = () => (window.NetTime ? window.NetTime.now() : Date.now());   // device clock + network time correction
+  let tzOffset = berlinWall(netNow()) - netNow(), tzCheckedAt = netNow();
   const speed = Math.max(0.01, parseFloat(params.get('speed')) || 1);
   let sim = null;
   if (params.has('time') || params.has('date') || speed !== 1) {
@@ -36,7 +37,7 @@
   function wallNow() { // "Berlin wall clock" as a UTC-based ms value: read with getUTC*()
     if (DEMO) return demoWall();
     if (sim) return sim.wall0 + (performance.now() - sim.real0) * speed;
-    const n = Date.now();
+    const n = netNow();
     if (n - tzCheckedAt > 60000) { tzOffset = berlinWall(n) - n; tzCheckedAt = n; }
     return n + tzOffset;
   }
@@ -567,7 +568,7 @@
     if (CTRL_MODES.includes(pm)) modeSrc = pm;
     const ch = window.Channel ? window.Channel.loadTV() : null;
     if (ch) {
-      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && CTRL_MODES.includes(st.mode) && Date.now() - st.ts < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
+      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && CTRL_MODES.includes(st.mode) && Math.abs(netNow() - st.ts) < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
       window.Channel.subscribe(ch.k, ch.s, (st) => {
         if (CTRL_MODES.includes(st.mode)) modeSrc = st.mode;
         try { localStorage.setItem('fslrg-xmas-state', JSON.stringify(st)); } catch (e) { /* ignore */ }

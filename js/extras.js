@@ -4,6 +4,7 @@
   'use strict';
   const CFG = window.INFOSCREEN_CONFIG, ART = window.ART;
   const WXC = CFG.weather || {}, V = CFG.venue || { lat: 48.04879, lon: 11.6566 };
+  const netNow = () => (window.NetTime ? window.NetTime.now() : Date.now());
   const MINUS = '\u2212';
   const pad2 = (n) => String(n).padStart(2, '0');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -25,14 +26,14 @@
       if (!r.ok) return;
       const j = await r.json();
       if (!j || !j.current || !j.hourly) return;
-      WX.data = j; WX.ts = Date.now(); indexHourly();
+      WX.data = j; WX.ts = netNow(); indexHourly();
       try { localStorage.setItem('fslrg-xmas-wx', JSON.stringify({ data: j, ts: WX.ts })); } catch (e) { /* ignore */ }
     } catch (e) { /* offline: keep the last value */ }
   }
   // d: Date whose UTC fields are the Berlin wall clock
   function weatherAt(d) {
     const D = WX.data; if (!D) return null;
-    const age = (Date.now() - WX.ts) / 60000;
+    const age = (netNow() - WX.ts) / 60000;
     if (age > 360 && !sim) return null;
     let t, f, code, src;
     if (!sim && age <= 45 && D.current) { t = D.current.temperature_2m; f = D.current.apparent_temperature; code = D.current.weather_code; src = 'now'; }
