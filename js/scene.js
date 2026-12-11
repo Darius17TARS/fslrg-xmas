@@ -19,6 +19,14 @@
     ['#133629', '#25895a', '#4fe39a', '#d6ffe8'],   // green
     ['#182a4f', '#3768b0', '#7ab8ff', '#e3f1ff']    // blue
   ];
+  // Happy Hour: the string turns gold / red / amber and chases faster
+  const HH_BULBS = [
+    ['#4a1622', '#a52a3b', '#ff5a66', '#ffd0d3'],   // red
+    ['#4d3819', '#bf8629', '#ffcf66', '#fff3cf'],   // gold
+    ['#4a2a10', '#c4621e', '#ff9a3a', '#ffe0b8'],   // amber
+    ['#4d3819', '#d9a032', '#ffe08a', '#fffbe8']    // pale gold
+  ];
+  const CONFETTI = ['#ffc85a', '#ff5a66', '#fff3cf', '#ff9a3a', '#ffe08a', '#e8434f'];
 
   function Scene(canvas) {
     this.c = canvas;
@@ -27,7 +35,7 @@
     this.t = 0;
     this.events = { nextRocket: 25, nextSleigh: 9, nextShoot: 6 };
     this.timing = { sleigh: [95, 60], rocket: [170, 90] };
-    this.mode = 'normal'; this.disco = 0;
+    this.mode = 'normal'; this.disco = 0; this.hh = false; this.hhK = 0; this.confetti = null;
     this.rocket = null; this.sleigh = null; this.shoot = null;
     this.smoke = []; for (let i = 0; i < 90; i++) this.smoke.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, r: 1 });
     this.spark = []; for (let i = 0; i < 70; i++) this.spark.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, age: 0, life: 1, c: 0 });
@@ -398,6 +406,10 @@
       x.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
     }
 
+    // Happy Hour: gold "afterburner" rim on the Earth and tumbling gold / red confetti
+    this.hhK = Math.max(0, Math.min(1, this.hhK + (this.hh ? dt : -dt) / 1.2));
+    if (this.hhK > 0) this.drawHappyHour(dt, t);
+
     // fairy lights
     this.drawLights(t);
 
@@ -455,6 +467,39 @@
     }
   };
 
+  Scene.prototype.drawHappyHour = function (dt, t) {
+    const x = this.x, W = this.g.W, H = this.g.H, k = this.hhK;
+    // rim glow along the Earth's limb: two dithered bands that shimmer outwards
+    const e = this.earth;
+    if (e.r > 1) {
+      for (let px = 0; px < W; px++) {
+        const y = this.earthY(px); if (!isFinite(y)) continue;
+        const yi = Math.round(y), w = (px + Math.floor(t * 8)) % 6;
+        x.globalAlpha = 0.55 * k; x.fillStyle = '#ffc85a'; x.fillRect(px, yi - 1, 1, 1);
+        if (w < 3) { x.globalAlpha = 0.35 * k; x.fillStyle = '#ff9a3a'; x.fillRect(px, yi - 2, 1, 1); }
+        if (w === 0 && (px >> 1) % 2) { x.globalAlpha = 0.25 * k; x.fillStyle = '#e8434f'; x.fillRect(px, yi - 3 - ((px * 7 + Math.floor(t * 3)) % 3), 1, 1); }
+      }
+      x.globalAlpha = 1;
+    }
+    // confetti
+    if (!this.confetti) {
+      let sd = 7; const R = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const n = Math.round(70 * W * H / (480 * 270));
+      this.confetti = [];
+      for (let i = 0; i < n; i++) this.confetti.push({ x: R() * W, y: R() * H, vy: 7 + R() * 9, ph: R() * 6.28, f: 0.6 + R() * 1.2, amp: 3 + R() * 5, c: CONFETTI[i % CONFETTI.length], sp: 2 + R() * 4 });
+    }
+    x.globalAlpha = k;
+    for (const p of this.confetti) {
+      p.y += p.vy * dt; p.x += Math.sin(t * p.f + p.ph) * p.amp * dt;
+      if (p.y > H + 2) { p.y = -2; p.x = (p.x * 7.13 + 31) % W; }
+      if (p.x < -2) p.x += W + 4; else if (p.x > W + 2) p.x -= W + 4;
+      const px = Math.round(p.x), py = Math.round(p.y), fl = Math.floor(t * p.sp + p.ph) % 4;   // tumbling: wide, dot, tall, dot
+      x.fillStyle = p.c;
+      if (fl === 0) x.fillRect(px, py, 2, 1); else if (fl === 2) x.fillRect(px, py, 1, 2); else x.fillRect(px, py, 1, 1);
+    }
+    x.globalAlpha = 1;
+  };
+
   Scene.prototype.drawLights = function (t) {
     const x = this.x, W = this.g.W, w = this.wire;
     // wire
@@ -464,16 +509,17 @@
       x.fillRect(i, Math.min(y0, y1), 1, Math.abs(y1 - y0) + 1);
     }
     // patterns blend over a 48 s cycle: chase -> twinkle -> alternate
-    const cyc = (t / 16) % 3, mode = Math.floor(cyc), mix = Math.min(1, (cyc - mode) * 4);
+    const hh = this.hhK > 0.5, PAL = hh ? HH_BULBS : BULBS;
+    const cyc = (t / 16) % 3, mode = hh ? 0 : Math.floor(cyc), mix = hh ? 1 : Math.min(1, (cyc - mode) * 4);
     const pat = (m, b) => {
-      if (m === 0) return 0.5 + 0.5 * Math.cos((b.i / 7 - t * 0.55) * Math.PI * 2);
+      if (m === 0) return 0.5 + 0.5 * Math.cos((b.i / (hh ? 5 : 7) - t * (hh ? 1.1 : 0.55)) * Math.PI * 2);
       if (m === 1) return 0.5 + 0.5 * Math.sin(t * (1.3 + (b.ph % 1.3)) + b.ph * 3);
       return (b.c % 2 === Math.floor(t / 1.6) % 2) ? 0.95 : 0.25;
     };
     for (const b of this.bulbs) {
       const prev = pat((mode + 2) % 3, b), cur = pat(mode, b);
       const v = prev + (cur - prev) * mix;
-      const C = BULBS[b.c];
+      const C = PAL[b.c];
       const bx = b.x, by = b.y;
       // glow halo when lit
       if (v > 0.62) {

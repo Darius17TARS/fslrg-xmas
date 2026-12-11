@@ -90,7 +90,7 @@
   function open(c) {
     ch = c;
     $('login').hidden = true; $('panel').hidden = false;
-    $('tvlink').value = location.origin + location.pathname.replace(/ctrl-[^/]*\/?(index\.html)?$/, '') + '#k=' + ch.topic + '&s=' + ch.sign;
+    $('tvlink').value = location.origin + location.pathname.replace(/ctrl-[^/]*\/?(index\.html)?$/, /index\.html$/.test(location.pathname) ? 'index.html' : '') + '#k=' + ch.topic + '&s=' + ch.sign;
     render();
     sub = window.Channel.watch(ch.topic, ch.sign, {
       onHH(m) { st = m; render(); },

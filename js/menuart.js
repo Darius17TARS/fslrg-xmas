@@ -14,6 +14,7 @@
   Object.assign(PIX.SPRITES, {
     // euro signs drawn as pixels: the pixel font's own euro glyph is a blob. 5 x 6 = price size, 5 x 7 = small note size
     euro6: ['..YYY', '.Y...', 'YYYY.', 'YYYY.', '.Y...', '..YYY'],
+    euro6d: ['..mmm', '.m...', 'mmmm.', 'mmmm.', '.m...', '..mmm'],   // dark, for the gold Happy Hour banner
     euro7: ['..qqq', '.q...', 'qqqq.', '.q...', 'qqqq.', '.q...', '..qqq'],
     waffle: [
       '............',

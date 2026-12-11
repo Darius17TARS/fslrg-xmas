@@ -438,7 +438,7 @@
   // text with the euro sign drawn as a pixel sprite (kind 'price' or 'note')
   function euroText(node, text, kind) {
     text.split('€').forEach((part, i) => {
-      if (i > 0) { const c = PIX.element(kind === 'note' ? 'euro7' : 'euro6', kind === 'big' ? 7 : kind === 'price' ? 4 : 2, 'euro'); node.append(c); }
+      if (i > 0) { const c = PIX.element(kind === 'note' ? 'euro7' : kind === 'dark' ? 'euro6d' : 'euro6', kind === 'big' ? 7 : (kind === 'price' || kind === 'dark') ? 4 : 2, 'euro'); node.append(c); }
       if (part) node.append(document.createTextNode(part));
     });
     return node;
@@ -531,6 +531,7 @@
     const s = el('div', 'slide hh-slide'); s.dataset.k = 'hh'; s.dataset.dwell = '1.2';
     const body = el('div', 'hh-body');
     const patch = el('div', 'hh-patch'); patch.append(PIX.element('hhpatch', 4));
+    for (let i = 0; i < 3; i++) { const tw = el('i', 'hh-tw t' + i); tw.append(PIX.element('sparkle', 4)); patch.append(tw); }
     const tx = el('div', 'hh-tx');
     tx.append(el('div', 's-title hh-title', H.title || 'All drinks'), euroText(el('div', 'hh-big'), H.price || '€1', 'big'));
     const u = hhUntil(d);
@@ -638,6 +639,19 @@
     return { m, remaining, go, untilStart };
   }
   if (!DEMO) { const pm = params.get('mode'); if (MODES.includes(pm)) modeSrc = pm; }
+
+  // Happy Hour banner (takes the place of the date line while Happy Hour is on)
+  (function buildBanner() {
+    const b = $('hhBanner'); if (!b) return;
+    const H = CFG.happyHour || {};
+    const p = el('div', 'hhb-patch'); p.append(PIX.element('hhpatch', 2));
+    const t = el('div', 'hhb-text');
+    t.append(el('span', 'hhb-k', 'Happy hour'), euroText(el('span', 'hhb-v'), (H.title || 'All drinks') + ' ' + (H.price || '€1'), 'dark'), el('span', 'hhb-u'));
+    t.lastChild.id = 'hhUntil';
+    const s1 = el('div', 'hhb-star'); s1.append(PIX.element('star5', 4));
+    const s2 = el('div', 'hhb-star'); s2.append(PIX.element('star5', 4));
+    b.append(p, t, s1, s2);
+  })();
 
   // ================================================================ Happy Hour (switched on/off from the control page)
   // State comes over the signed ntfy channel (js/channel.js). It is kept in localStorage so a reload shows it at once,
