@@ -317,3 +317,18 @@ body.takeover .empty-title { font-size: 46px; }
 
 
 .u-px { display: inline-block; margin-left: 0.1em; vertical-align: baseline; }
+
+/* ================================================================ Happy Hour (body.hh) */
+.slide.hh-slide { gap: 8px; }
+.hh-body { display: flex; align-items: center; gap: 28px; }
+.hh-patch { flex: none; width: 96px; height: 96px; }
+.hh-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.slide .hh-title { font-size: 40px; color: var(--cream); }
+.hh-big { font-size: 64px; font-weight: 700; line-height: 1; color: var(--gold); text-shadow: 0 4px 0 #8e2a2a; white-space: nowrap; }
+.hh-big .euro { display: inline-block; vertical-align: baseline; margin-right: 10px; }
+.slide .hh-small { font-size: 22px; color: #ffd9a0; white-space: nowrap; }
+.m-price.hh-price { display: flex; align-items: baseline; gap: 12px; }
+.m-old { position: relative; font-size: 20px; color: var(--muted); }
+.m-old .euro { display: inline-block; vertical-align: baseline; margin-right: 2px; }
+.m-old::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: 2px; background: #e8434f; }
+.m-new { color: var(--gold); }

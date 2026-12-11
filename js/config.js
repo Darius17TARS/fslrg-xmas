@@ -88,15 +88,15 @@ window.INFOSCREEN_CONFIG = {
         { icon: 'hotdog', name: 'Hot Dog', price: '€1.50' }
       ] },
       { title: 'Menu · Drinks', cols: 2, items: [
-        { icon: 'longdrink', name: 'Longdrinks', price: '€2.00' },
-        { icon: 'beer', name: 'Beer', price: '€1.50' },
-        { icon: 'spezi', name: 'Spezi', price: '€1.50' },
-        { icon: 'shot', name: 'Shots', price: '€1.50' }
+        { icon: 'longdrink', name: 'Longdrinks', price: '€2.00', hh: '€1.00' },
+        { icon: 'beer', name: 'Beer', price: '€1.50', hh: '€1.00' },
+        { icon: 'spezi', name: 'Spezi', price: '€1.50', hh: '€1.00' },
+        { icon: 'shot', name: 'Shots', price: '€1.50', hh: '€1.00' }
       ] },
       { title: 'Menu · Warm and punch', items: [
-        { icon: 'gluehwein', name: 'Glühwein', price: '€1.50', note: 'With a shot: +€0.50', steam: true },
-        { icon: 'cocoa', name: 'Hot Chocolate', price: '€1.50', steam: true },
-        { icon: 'punch', name: 'Punch', price: '€1.00' }
+        { icon: 'gluehwein', name: 'Glühwein', price: '€1.50', hh: '€1.00', note: 'With a shot: +€0.50', steam: true },
+        { icon: 'cocoa', name: 'Hot Chocolate', price: '€1.50', hh: '€1.00', steam: true },
+        { icon: 'punch', name: 'Punch', price: '€1.00', hh: '€1.00' }
       ] }
     ],
     notes: { title: 'Good to know', items: [
@@ -104,6 +104,10 @@ window.INFOSCREEN_CONFIG = {
       { icon: 'drop', name: 'Tap water is free.' }
     ] }
   },
+
+  // Happy Hour: switched on/off from the control page. While on, the screen turns gold/red and drinks with an hh price
+  // show it (old price struck through). It switches itself off maxMinutes after it was started.
+  happyHour: { maxMinutes: 180, title: 'All drinks', price: '€1', text: 'Bar cleared for launch' },
 
   facts: [
     { title: 'Apollo 8, 1968', text: 'On Christmas Eve 1968 the first humans orbited the Moon. It gave us the famous "Earthrise" photo.' },
@@ -155,6 +159,7 @@ window.INFOSCREEN_CONFIG = {
       { at: '02:15', knots: [[-600, 1e5], [-22, 60], [-8, 10], [-3, 3.5], [0, 3], [4, 3.5], [9, 12], [20, 60], [36, 1e5]] }                               // no more departures
     ],
     uBahn: true,
+    happyHour: { from: '22:30', to: '23:55' },   // the demo shows Happy Hour during the late DJ / party block
     slideSeconds: 5,
     trumpet: { first: 1, min: 30, max: 60 },
     events: { timing: { sleigh: [28, 12], rocket: [42, 12] }, firstSleigh: 4, firstRocket: 14 }

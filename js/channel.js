@@ -1,16 +1,20 @@
-/* FSLRG Xmas Infoscreen: remote control channel.
+/* FSLRG Xmas Infoscreen: remote control channel (Happy Hour switch).
    Static, serverless: control page and TV talk through a secret topic on ntfy.sh.
    - The password never leaves the control page. PBKDF2-SHA256 (300k iterations) turns it into a master key,
      HMAC(master, label) then yields three independent values: a verifier (the only thing committed to the
      repo), the secret topic name, and a signing key.
    - The TV learns topic + signing key from the URL fragment of the "TV link" (shown on the control page after login).
-   - Every message is {m: mode, t: timestamp, g: HMAC(signKey, "m|t")}; the TV ignores anything not validly signed. */
+   - Messages (JSON, HMAC-signed with the signing key; anything unsigned or unknown is ignored):
+       {k:'hh', v:1|0, d:<auto-off minutes>, t, g}    Happy Hour on/off, sent by the control page
+       {k:'ack', v:1|0, id:<screen id>, t, g}         "I am showing Happy Hour on/off", sent by every TV after a change
+   - Transport: every client fetches the full recent history on load (so a TV that was off still gets the latest state),
+     listens on the live stream (EventSource) and ALSO polls for new messages as a safety net: every 6 s while the live
+     stream is down or unsupported, every 30 s while it is healthy. Order = ntfy server time, so phone clocks don't matter. */
 (function () {
   'use strict';
   const NTFY = 'https://ntfy.sh/';
   const ITER = 300000;
   const SALT = 'fslrg-xmas-infoscreen|2026|v1';
-  const MODES = ['normal', 'countdown', 'awards', 'mdtfcount', 'mdtf', 'dj', 'auto'];
   const enc = new TextEncoder();
   const toHex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   const fromHex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
@@ -29,61 +33,86 @@
       sign: toHex(await hmac(m, 'sign'))
     };
   }
-  async function sign(signHex, mode, t) { return toHex(await hmac(fromHex(signHex), mode + '|' + t)); }
+  const payload = (b) => b.k === 'hh' ? 'hh|' + b.v + '|' + b.d + '|' + b.t : 'ack|' + b.v + '|' + b.id + '|' + b.t;
+  async function signMsg(signHex, b) { return toHex(await hmac(fromHex(signHex), payload(b))); }
 
-  async function publish(topic, signHex, mode) {
-    const t = Date.now();
-    const body = JSON.stringify({ m: mode, t, g: await sign(signHex, mode, t) });
-    const r = await fetch(NTFY + topic, { method: 'POST', body });
+  async function post(topic, signHex, b) {
+    b.g = await signMsg(signHex, b);
+    const r = await fetch(NTFY + topic, { method: 'POST', body: JSON.stringify(b), cache: 'no-store' });
     if (!r.ok) throw new Error('ntfy ' + r.status);
-    return t;
+    let j = null; try { j = await r.json(); } catch (e) { /* ignore */ }
+    return j || {};   // ntfy's receipt: { id, time, ... }
   }
+  // Happy Hour on/off from the control page. Returns the ntfy receipt (id + server time) = proof it was accepted.
+  function publishHH(topic, signHex, on, minutes) { return post(topic, signHex, { k: 'hh', v: on ? 1 : 0, d: on ? Math.round(minutes || 180) : 0, t: Date.now() }); }
+  function publishAck(topic, signHex, on, id) { return post(topic, signHex, { k: 'ack', v: on ? 1 : 0, id: String(id).slice(0, 16), t: Date.now() }); }
 
-  // Subscribe with robust reconnect. onState({mode, ts}) fires for each newer valid message.
-  function subscribe(topic, signHex, onState, onStatus) {
-    let es = null, latest = 0, backoff = 2000, lastSeen = Date.now(), timer = null, stopped = false;
-    const status = (ok) => { try { onStatus && onStatus(ok); } catch (e) { /* ignore */ } };
+  // watch(topic, signKey, { onHH(msg), onAck(msg), onStatus(ok, how) })  msg = { v, d, t, time (server ms), id (ntfy id), sid }
+  function watch(topic, signHex, h) {
+    const seen = new Set();
+    let since = '12h', es = null, esOk = false, esLast = 0, stopped = false, pollTimer = null, backoff = 2000, lastHH = -1, polling = false;
+    const status = (ok, how) => { try { h.onStatus && h.onStatus(ok, how); } catch (e) { /* ignore */ } };
     async function consider(raw) {
+      let m;
+      try { m = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { return; }
+      if (!m || (m.event && m.event !== 'message') || !m.id || seen.has(m.id)) return;
+      seen.add(m.id); since = m.id;
+      let b; try { b = JSON.parse(m.message); } catch (e) { return; }
+      if (!b || (b.k !== 'hh' && b.k !== 'ack') || !(b.t > 0) || (b.v !== 0 && b.v !== 1)) return;
+      try { if (!signHex || b.g !== await signMsg(signHex, b)) return; } catch (e) { return; }   // spoofed / corrupt: ignore
+      const msg = { v: b.v, d: +b.d || 0, t: b.t, time: (m.time || 0) * 1000, id: m.id, sid: b.id };
       try {
-        const m = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (m.event && m.event !== 'message') return;
-        const b = JSON.parse(m.message);
-        if (!MODES.includes(b.m) || !(b.t > 0)) return;
-        if (signHex && b.g !== await sign(signHex, b.m, b.t)) return;   // spoofed / corrupt: ignore
-        if (b.t > latest) { latest = b.t; onState({ mode: b.m, ts: b.t }); }
-      } catch (e) { /* not ours */ }
+        if (b.k === 'hh') { if (msg.time >= lastHH) { lastHH = msg.time; h.onHH && h.onHH(msg); } }
+        else h.onAck && h.onAck(msg);
+      } catch (e) { /* handler errors must not kill the channel */ }
     }
     async function poll() {
+      if (polling || stopped) return;
+      polling = true;
       try {
-        const r = await fetch(NTFY + topic + '/json?poll=1&since=12h', { cache: 'no-store' });
-        if (!r.ok) return;
-        status(true);
-        const lines = (await r.text()).split('\n').filter(Boolean);
-        for (const l of lines) await consider(l);
-      } catch (e) { /* offline: keep last mode */ }
+        const r = await fetch(NTFY + topic + '/json?poll=1&since=' + encodeURIComponent(since), { cache: 'no-store' });
+        if (r.status === 429) { status(false, 'rate limited'); }
+        else if (r.ok) {
+          const lines = (await r.text()).split('\n').filter(Boolean);
+          for (const l of lines) await consider(l);
+          status(true, esOk ? 'live' : 'polling');
+        } else status(false, 'http ' + r.status);
+      } catch (e) { status(false, 'offline'); }
+      polling = false;
     }
-    function open() {
+    function schedule() {
+      clearTimeout(pollTimer);
       if (stopped) return;
-      try { es && es.close(); } catch (e) { /* ignore */ }
-      es = new EventSource(NTFY + topic + '/sse');
-      es.addEventListener('open', () => { lastSeen = Date.now(); backoff = 2000; status(true); poll(); });
-      es.addEventListener('message', (e) => { lastSeen = Date.now(); consider(e.data); });
-      es.addEventListener('keepalive', () => { lastSeen = Date.now(); });
-      es.onerror = () => {
-        status(false);
-        try { es.close(); } catch (e) { /* ignore */ }
-        setTimeout(open, backoff);
-        backoff = Math.min(30000, Math.round(backoff * 1.7));
-      };
+      const healthy = esOk && Date.now() - esLast < 80000;
+      pollTimer = setTimeout(async () => { await poll(); schedule(); }, healthy ? 30000 : 6000);
     }
-    open();
-    poll();
-    // watchdog: ntfy sends keepalives about every 55 s; reconnect if the stream went silent, and re-poll every minute
-    timer = setInterval(() => {
-      if (Date.now() - lastSeen > 150000) { lastSeen = Date.now(); open(); }
-      poll();
-    }, 60000);
-    return { stop() { stopped = true; clearInterval(timer); try { es && es.close(); } catch (e) { /* ignore */ } } };
+    function openStream() {
+      if (stopped || typeof EventSource !== 'function') return;
+      try { es && es.close(); } catch (e) { /* ignore */ }
+      try {
+        es = new EventSource(NTFY + topic + '/sse');
+        es.addEventListener('open', () => { esOk = true; esLast = Date.now(); backoff = 2000; poll(); });
+        es.addEventListener('message', (e) => { esLast = Date.now(); consider(e.data); });
+        es.addEventListener('keepalive', () => { esLast = Date.now(); });
+        es.onerror = () => {
+          esOk = false;
+          try { es.close(); } catch (e) { /* ignore */ }
+          setTimeout(openStream, backoff);
+          backoff = Math.min(60000, Math.round(backoff * 1.7));
+          schedule();
+        };
+      } catch (e) { esOk = false; }
+    }
+    poll().then(schedule);
+    openStream();
+    // stream went silent (no keepalive for 80 s): reopen it
+    const wd = setInterval(() => { if (esOk && Date.now() - esLast > 80000) { esOk = false; openStream(); schedule(); } }, 20000);
+    const onVis = () => { if (!document.hidden) poll(); };
+    try { document.addEventListener('visibilitychange', onVis); window.addEventListener('online', onVis); } catch (e) { /* ignore */ }
+    return {
+      poll,
+      stop() { stopped = true; clearTimeout(pollTimer); clearInterval(wd); try { es && es.close(); } catch (e) { /* ignore */ } try { document.removeEventListener('visibilitychange', onVis); } catch (e) { /* ignore */ } }
+    };
   }
 
   // ---- TV side: the link fragment (#k=<topic>&s=<signKey>) is remembered in localStorage
@@ -102,5 +131,5 @@
     } catch (e) { return null; }
   }
 
-  window.Channel = { MODES, derive, publish, subscribe, loadTV, ITER, SALT };
+  window.Channel = { derive, publishHH, publishAck, watch, loadTV, ITER, SALT };
 })();

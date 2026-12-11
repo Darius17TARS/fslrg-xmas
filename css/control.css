@@ -61,3 +61,16 @@ input:focus { box-shadow: inset 0 0 0 4px var(--gold); }
 .tv-row input { height: 52px; font-size: 18px; min-width: 0; }
 .hint { margin: 12px 0 0; font-size: 18px; color: var(--dim); line-height: 1.3; }
 .link { display: block; margin: 22px auto 0; background: none; border: 0; color: var(--muted); font: 500 18px 'Pixelify', monospace; text-decoration: underline; cursor: pointer; padding: 10px; }
+
+/* Happy Hour switch */
+.hh-btns { display: grid; gap: 14px; }
+.btn.big { height: 84px; font-size: 28px; width: 100%; }
+body.hh-on .now-val { color: var(--gold); }
+body.hh-on #hhOn { opacity: .55; }
+.steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
+.st { display: flex; gap: 12px; align-items: flex-start; font-size: 19px; line-height: 1.25; color: var(--muted); }
+.st i { flex: none; width: 14px; height: 14px; margin-top: 4px; background: var(--dim); }
+.st.ok { color: #bff0d2; } .st.ok i { background: var(--green); }
+.st.wait i { background: var(--gold); animation: blink 0.8s steps(2, jump-none) infinite; }
+.st.bad { color: #ff9aa0; } .st.bad i { background: var(--red); }
+.tvstate { margin-top: 16px; font-size: 18px; color: var(--muted); line-height: 1.3; }

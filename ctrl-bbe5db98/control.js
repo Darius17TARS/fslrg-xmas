@@ -1,22 +1,19 @@
-/* Infoscreen control page. Static; talks to the TV through a secret ntfy.sh topic (see ../js/channel.js).
+/* Infoscreen control page: Happy Hour switch. Static; talks to the TV through a secret ntfy.sh topic (see ../js/channel.js).
+   The countdowns, T-0 and live screens run by themselves from the timetable, so there are no mode buttons any more.
    The only secret-derived value in this file is VERIFY, an HMAC of a 300k-round PBKDF2 key: it can check a typed
    password but is not the topic or the signing key. Regenerate it with tools/make-verifier.js after a password change. */
 (function () {
   'use strict';
   const VERIFY = '8e617c513604972012b43552ce8bf494328f149278e851a5f6414d1929855877';
+  const AUTO_OFF_MIN = 180;          // Happy Hour switches itself off after 3 h (the TV enforces this too)
   const $ = (id) => document.getElementById(id);
-  const MODES = [
-    { id: 'auto', name: 'Auto (follow schedule)', sub: 'Countdowns start by themselves 15 min before each event', icon: ['sparkle', 3], tone: '#7ff0ff' },
-    { id: 'normal', name: 'Normal', sub: 'Clock and timetable', icon: ['bus', 2], tone: '#bfe3ff' },
-    { id: 'countdown', name: 'Teaching Award countdown', sub: 'T-0 at 19:28, "Head to HS11", live at 19:30', icon: ['rocket', 2], tone: '#ffc85a' },
-    { id: 'awards', name: 'Teaching Award · live now', sub: 'Trophy and spotlights', icon: ['trophy', 2], tone: '#ffc85a' },
-    { id: 'mdtfcount', name: 'MDTF countdown', sub: 'T-0 at 20:58 (A340 takes off), "Head to HS10", live at 21:00', icon: ['plane', 2], tone: '#c05cff' },
-    { id: 'mdtf', name: 'MDTF on stage', sub: 'DJ booth, neon sign and stage lights', icon: ['headphones', 3], tone: '#c05cff' },
-    { id: 'dj', name: 'DJ / Party', sub: 'Disco ball and equalizer', icon: ['disco', 3], tone: '#3fbf7f' }
-  ];
-  const NAME = Object.fromEntries(MODES.map((m) => [m.id, m.name]));
   const SS = 'fslrg-xmas-ctrl';
-  let ch = null, sub = null, active = null, activeTs = 0, pending = null, pendingTimer = null, online = false;
+  const tm = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const hmTime = (ms) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+  let ch = null, sub = null, online = false, how = '';
+  let st = null;                      // latest Happy Hour message on the channel: { v, d, time, id }
+  const acks = new Map();             // screen id -> latest ack { v, time }
+  let req = null, reqTimer = null;    // the press being confirmed: { v, at, receipt }
 
   // ---------------------------------------------------------- background (same sky as the TV, no events)
   (function sky() {
@@ -33,68 +30,85 @@
     (function loop(t) { scene.frame(Math.min(0.1, (t - last) / 1000)); last = t; requestAnimationFrame(loop); })(last);
   })();
 
-  // ---------------------------------------------------------- UI
-  function buildModes() {
-    const box = $('modes'); box.textContent = '';
-    for (const m of MODES) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'mode'; b.dataset.mode = m.id; b.style.setProperty('--tone', m.tone);
-      const ic = document.createElement('span'); ic.className = 'ic'; ic.append(window.PIX.element(m.icon[0], m.icon[1]));
-      const tx = document.createElement('span'); tx.className = 'tx';
-      const n = document.createElement('b'); n.textContent = m.name;
-      const s = document.createElement('small'); s.textContent = m.sub;
-      tx.append(n, s);
-      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'On air';
-      tx.append(tag);
-      b.append(ic, tx);
-      b.addEventListener('click', () => choose(m.id));
-      box.append(b);
-    }
-  }
+  // ---------------------------------------------------------- state helpers
+  const isOn = () => !!(st && st.v === 1 && Date.now() < st.time + Math.min(st.d || AUTO_OFF_MIN, AUTO_OFF_MIN) * 60000 + 5000);
+  const untilMs = () => st ? st.time + Math.min(st.d || AUTO_OFF_MIN, AUTO_OFF_MIN) * 60000 : 0;
+  function screensAfter(t, v) { let n = 0, last = 0; for (const a of acks.values()) if (a.time >= t - 1000 && a.v === v) { n++; last = Math.max(last, a.time); } return { n, last }; }
+
+  function step(id, state, text) { const e = $(id); e.className = 'st ' + state; e.querySelector('span').textContent = text; e.hidden = false; }
   function render() {
-    for (const b of $('modes').children) {
-      b.classList.toggle('on', b.dataset.mode === active);
-      b.classList.toggle('pending', b.dataset.mode === pending);
-    }
-    $('nowName').textContent = active && active !== 'auto' ? NAME[active] : (online ? 'Auto (follow schedule)' : '…');
     $('dot').className = online ? 'ok' : 'off';
-    const t = activeTs ? new Date(activeTs) : null;
-    $('nowSub').textContent = !online ? 'Offline. Retrying…' : t ? 'Set at ' + t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Connected. No mode set yet.';
+    const on = isOn();
+    document.body.classList.toggle('hh-on', on);
+    $('hhState').textContent = !st && !online ? '…' : on ? 'ON · all drinks one euro' : 'Off';
+    $('hhSub').textContent = !online ? (how === 'rate limited' ? 'ntfy.sh is rate limiting this network. Retrying…' : 'Offline. Retrying…')
+      : on ? 'Since ' + hmTime(st.time) + ' · switches off by itself at ' + hmTime(untilMs())
+      : st ? 'Last change ' + tm(st.time) : 'Connected. Happy Hour has not been started yet.';
+    $('hhOn').disabled = !ch || (req && req.v === 1 && !req.done);
+    $('hhOff').disabled = !ch || (req && req.v === 0 && !req.done);
+    // what the screens report
+    // screens that confirmed the CURRENT state (older test tabs or screens that are off don't count)
+    let n = 0, last = 0;
+    if (st) for (const a of acks.values()) if (a.v === st.v && a.time >= st.time - 1000) { n++; last = Math.max(last, a.time); }
+    $('tvState').textContent = !st ? (acks.size ? 'A screen is connected. Happy Hour has not been used yet.' : 'No screen has reported yet (open the TV link on the TV once).')
+      : n ? n + (n === 1 ? ' screen shows' : ' screens show') + ' this (last confirmation ' + tm(last) + ')' : 'No screen has confirmed the current state yet.';
+    // confirmation of the last press
+    if (req) {
+      const word = req.v ? 'ON' : 'OFF';
+      if (req.receipt) step('stSent', 'ok', 'Sent: ntfy.sh accepted "Happy Hour ' + word + '" at ' + tm(req.receipt.time * 1000));
+      else if (req.err) step('stSent', 'bad', req.err);
+      else step('stSent', 'wait', 'Sending "Happy Hour ' + word + '"…');
+      const echoed = req.receipt && st && st.id === req.receipt.id;
+      if (req.receipt) step('stEcho', echoed ? 'ok' : 'wait', echoed ? 'Read back from the channel: Happy Hour ' + word : 'Reading it back from the channel…');
+      else $('stEcho').hidden = true;
+      if (req.receipt) {
+        const s = screensAfter(req.receipt.time * 1000, req.v);
+        if (s.n) { step('stTV', 'ok', 'TV switched to Happy Hour ' + word + ' (' + s.n + (s.n === 1 ? ' screen' : ' screens') + ', ' + tm(s.last) + ')'); req.done = true; }
+        else if (Date.now() - req.at > 15000) step('stTV', 'bad', 'No TV has confirmed yet. Is the TV on and online, and was the TV link opened on it once?');
+        else step('stTV', 'wait', 'Waiting for the TV to confirm…');
+      } else $('stTV').hidden = true;
+    }
   }
   function say(text, bad) { const m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (bad ? ' bad' : ''); }
 
-  async function choose(id) {
+  async function press(on) {
     if (!ch) return;
-    pending = id; say(''); render();
-    clearTimeout(pendingTimer);
-    pendingTimer = setTimeout(() => { if (pending === id) { pending = null; say('Sent, but not confirmed yet. Check the TV.', true); render(); } }, 9000);
-    try { await window.Channel.publish(ch.topic, ch.sign, id); }
-    catch (e) {
-      pending = null; clearTimeout(pendingTimer);
-      say(/429/.test(String(e.message)) ? 'ntfy.sh message limit reached for this network today. Switch to mobile data or Wi-Fi and retry.' : 'Could not send. Check the connection and try again.', true);
-      render();
+    req = { v: on ? 1 : 0, at: Date.now(), receipt: null, err: '', done: false };
+    say(''); render();
+    clearInterval(reqTimer);
+    reqTimer = setInterval(() => { render(); if (!req || req.done || Date.now() - req.at > 60000) clearInterval(reqTimer); }, 500);
+    try {
+      req.receipt = await window.Channel.publishHH(ch.topic, ch.sign, on, AUTO_OFF_MIN);
+      if (!req.receipt.id) req.receipt = { id: 'x', time: Math.round(Date.now() / 1000) };
+      if (sub) { setTimeout(sub.poll, 600); setTimeout(sub.poll, 2500); }   // read it back even if the live stream is slow
+    } catch (e) {
+      req.err = /429/.test(String(e.message)) ? 'ntfy.sh message limit reached for this network. Switch to mobile data and press again.' : 'Could not send. Check the connection and press again.';
     }
+    render();
   }
 
   function open(c) {
     ch = c;
     $('login').hidden = true; $('panel').hidden = false;
-    buildModes();
-    $('tvlink').value = location.origin + location.pathname.replace(/ctrl-[^/]*\/?$/, '') + '#k=' + ch.topic + '&s=' + ch.sign;
+    $('tvlink').value = location.origin + location.pathname.replace(/ctrl-[^/]*\/?(index\.html)?$/, '') + '#k=' + ch.topic + '&s=' + ch.sign;
     render();
-    sub = window.Channel.subscribe(ch.topic, ch.sign, (st) => {
-      active = st.mode; activeTs = st.ts;
-      if (pending === st.mode) { pending = null; clearTimeout(pendingTimer); say(''); }
-      render();
-    }, (ok) => { online = ok; render(); });
+    sub = window.Channel.watch(ch.topic, ch.sign, {
+      onHH(m) { st = m; render(); },
+      onAck(m) { const p = acks.get(m.sid); if (!p || m.time >= p.time) acks.set(m.sid, { v: m.v, time: m.time }); render(); },
+      onStatus(ok, h) { online = ok; how = h || ''; render(); }
+    });
   }
   function lock() {
     sessionStorage.removeItem(SS);
     if (sub) sub.stop();
-    sub = null; ch = null; active = null; pending = null; online = false;
+    sub = null; ch = null; st = null; req = null; online = false; acks.clear();
+    for (const id of ['stSent', 'stEcho', 'stTV']) $(id).hidden = true;
     $('panel').hidden = true; $('login').hidden = false; $('pw').value = ''; $('loginMsg').textContent = '';
     $('tvlink').value = '';
   }
+
+  $('hhOn').addEventListener('click', () => press(true));
+  $('hhOff').addEventListener('click', () => press(false));
 
   $('login').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -129,6 +143,7 @@
     setTimeout(() => { b.textContent = 'Copy'; }, 2200);
   });
   $('logout').addEventListener('click', lock);
+  setInterval(render, 15000);   // auto-off time passes, "no TV confirmed" timeouts
 
   try {
     const saved = JSON.parse(sessionStorage.getItem(SS) || 'null');

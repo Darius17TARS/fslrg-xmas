@@ -438,7 +438,7 @@
   // text with the euro sign drawn as a pixel sprite (kind 'price' or 'note')
   function euroText(node, text, kind) {
     text.split('€').forEach((part, i) => {
-      if (i > 0) { const c = PIX.element(kind === 'price' ? 'euro6' : 'euro7', kind === 'price' ? 4 : 2, 'euro'); node.append(c); }
+      if (i > 0) { const c = PIX.element(kind === 'note' ? 'euro7' : 'euro6', kind === 'big' ? 7 : kind === 'price' ? 4 : 2, 'euro'); node.append(c); }
       if (part) node.append(document.createTextNode(part));
     });
     return node;
@@ -457,7 +457,12 @@
       const tx = el('div', 'm-tx'); tx.append(el('div', 'm-name', it.name));
       if (it.note) tx.append(euroText(el('div', 'm-note'), it.note, 'note'));
       row.append(ic, tx);
-      if (it.price) row.append(euroText(el('div', 'm-price'), it.price, 'price'));
+      if (it.price && hhApplied && it.hh && it.hh !== it.price) {
+        row.classList.add('hh-deal');
+        const pr = el('div', 'm-price hh-price');
+        pr.append(euroText(el('span', 'm-old'), it.price, 'note'), euroText(el('span', 'm-new'), it.hh, 'price'));
+        row.append(pr);
+      } else if (it.price) row.append(euroText(el('div', 'm-price'), it.price, 'price'));
       g.append(row);
     }
     s.append(kicker(page.title, 'star5'), g);
@@ -520,6 +525,22 @@
     s.append(kicker('DJ / Karaoke', 'disco', 4), el('div', 's-title', 'Party time!'), el('div', 's-text', RM.party ? 'Dance floor in ' + RM.party + (RM.karaoke ? ' · Karaoke in ' + RM.karaoke : '') : 'The dance floor is open. Enjoy the music!'));
     return s;
   }
+  // Happy Hour: big gold slide (mission patch + "All drinks €1"), then the drink menus with the deal prices
+  function hhSlide(d) {
+    const H = CFG.happyHour || {};
+    const s = el('div', 'slide hh-slide'); s.dataset.k = 'hh'; s.dataset.dwell = '1.2';
+    const body = el('div', 'hh-body');
+    const patch = el('div', 'hh-patch'); patch.append(PIX.element('hhpatch', 4));
+    const tx = el('div', 'hh-tx');
+    tx.append(el('div', 's-title hh-title', H.title || 'All drinks'), euroText(el('div', 'hh-big'), H.price || '€1', 'big'));
+    const u = hhUntil(d);
+    tx.append(el('div', 's-small hh-small', (H.text || 'Bar cleared for launch') + (u ? ' · until ' + u : '')));
+    body.append(patch, tx);
+    s.append(kicker('Happy hour', 'star5'), body);
+    return s;
+  }
+  let forceSlide = null, hhStep = -1;
+  function hhSeq() { const seq = ['hh', 1, 2, 'hh', 0, 'notes']; if (slideDJ) seq.splice(3, 0, 'dj'); return seq; }
   let slideDJ = false, djStep = -1;
   const menuPageCount = () => { const M = menuPages(); return M ? M.pages.length + (M.notes && M.notes.items && M.notes.items.length ? 1 : 0) : 0; };
   function showSlide(s, tnow) {
@@ -530,6 +551,19 @@
     document.body.dataset.slide = s.dataset.k || '';
   }
   function nextSlide(d, tnow) {
+    if (hhApplied) {
+      const seq = hhSeq();
+      if (forceSlide === 'hh') hhStep = -1;
+      forceSlide = null;
+      hhStep = (hhStep + 1) % seq.length;
+      const k = seq[hhStep];
+      let s = null;
+      try { s = k === 'hh' ? hhSlide(d) : k === 'dj' ? djSlide() : menuSlide(k); } catch (e) { console.error(e); }
+      showSlide(s || djSlide(), tnow);
+      for (let i = 0; i < seq.length; i++) { const dot = document.createElement('i'); if (i === hhStep) dot.className = 'on'; dotsEl.append(dot); }
+      return;
+    }
+    forceSlide = null;
     if (slideDJ) {
       // DJ / Party screen: the party slide, then the menu pages, round and round
       const n = menuPageCount();
@@ -557,8 +591,7 @@
 
   // ================================================================ show modes (remote control / demo schedule)
   const MODES = ['normal', 'countdown', 'awards', 'mdtfcount', 'mdtf', 'dj'];
-  const CTRL_MODES = MODES.concat(['auto']);
-  let modeSrc = 'auto';   // 'auto' = follow the automatic schedule; anything else = manual override from the control page
+  let modeSrc = 'auto';   // always the automatic schedule; ?mode=... previews one screen (testing only, no remote override any more)
   const AW = CFG.awards || { time: '19:45', minutes: 20 };
   const MD0 = CFG.mdtf || { time: '21:00', minutes: 120 };
   // Automatic schedule, built from the event times: each countdown starts countdownStartMinutes BEFORE its event.
@@ -604,18 +637,65 @@
     }
     return { m, remaining, go, untilStart };
   }
+  if (!DEMO) { const pm = params.get('mode'); if (MODES.includes(pm)) modeSrc = pm; }
+
+  // ================================================================ Happy Hour (switched on/off from the control page)
+  // State comes over the signed ntfy channel (js/channel.js). It is kept in localStorage so a reload shows it at once,
+  // and it switches itself off after the auto-off time carried in the message (default 3 h) even if nobody presses "End".
+  const HHC = CFG.happyHour || {};
+  const HH_LS = 'fslrg-xmas-hh';
+  const hh = { on: false, until: 0, at: 0 };
+  try { const v = JSON.parse(localStorage.getItem(HH_LS) || 'null'); if (v && v.until) Object.assign(hh, v); } catch (e) { /* ignore */ }
+  const screenId = (() => { try { let v = localStorage.getItem('fslrg-xmas-screen'); if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem('fslrg-xmas-screen', v); } return v; } catch (e) { return 'tv'; } })();
+  let hhApplied = null, chTV = null, chSynced = false, ackWanted = false;
+  function hhActive(d) {
+    if (params.get('hh') === '1') return true;
+    if (params.get('hh') === '0') return false;
+    if (DEMO) { const H = DEMO.happyHour; if (!H || !d) return false; const n = nightSec(d) / 60; return n >= parseHM(H.from) && n < parseHM(H.to); }
+    return hh.on && netNow() < hh.until;
+  }
+  function hhUntil(d) {   // Berlin wall-clock "HH:MM" when Happy Hour ends (auto-off), or '' in preview/demo
+    if (DEMO) return DEMO.happyHour ? DEMO.happyHour.to : '';
+    if (!hh.on || params.get('hh') === '1') return '';
+    const w = new Date(hh.until + tzOffset); return pad2(w.getUTCHours()) + ':' + pad2(w.getUTCMinutes());
+  }
   if (!DEMO) {
-    const pm = params.get('mode');
-    if (CTRL_MODES.includes(pm)) modeSrc = pm;
     const ch = window.Channel ? window.Channel.loadTV() : null;
-    if (ch) {
-      try { const st = JSON.parse(localStorage.getItem('fslrg-xmas-state') || 'null'); if (st && CTRL_MODES.includes(st.mode) && Math.abs(netNow() - st.ts) < 12 * 3600e3) modeSrc = st.mode; } catch (e) { /* ignore */ }
-      window.Channel.subscribe(ch.k, ch.s, (st) => {
-        if (CTRL_MODES.includes(st.mode)) modeSrc = st.mode;
-        try { localStorage.setItem('fslrg-xmas-state', JSON.stringify(st)); } catch (e) { /* ignore */ }
-      });
+    if (ch && ch.s) {
+      chTV = ch;
+      try {
+        window.Channel.watch(ch.k, ch.s, {
+          onHH(msg) {
+            const max = (HHC.maxMinutes || 180) * 60000;
+            hh.on = msg.v === 1; hh.at = msg.time; hh.until = msg.v === 1 ? msg.time + Math.min(max, (msg.d || 180) * 60000) : msg.time;
+            try { localStorage.setItem(HH_LS, JSON.stringify(hh)); } catch (e) { /* ignore */ }
+            ackWanted = true;
+          },
+          onStatus(ok) { if (ok && !chSynced) { chSynced = true; ackWanted = true; } }
+        });
+      } catch (e) { console.error(e); }
     }
   }
+  function sendAck(on) {
+    if (!chTV || !chSynced) return;
+    ackWanted = false;
+    window.Channel.publishAck(chTV.k, chTV.s, on, screenId).catch(() => { ackWanted = true; });
+  }
+  function applyHH(on, d, nowT) {
+    const first = hhApplied === null;
+    hhApplied = on;
+    document.body.classList.toggle('hh', on);
+    scene.hh = on;
+    if (window.Modes && window.Modes.setHH) window.Modes.setHH(on);
+    const hb = $('hhUntil'); if (hb) { const u = hhUntil(d); hb.textContent = u ? 'until ' + u : ''; }
+    if (!first) {
+      // jump straight to the Happy Hour slide when it starts; refresh the menu prices when it ends
+      if (on) { forceSlide = 'hh'; slideStart = -1e9; }
+      else if (currentSlide && (currentSlide.dataset.k === 'menu' || currentSlide.dataset.k === 'hh')) slideStart = -1e9;
+    }
+    try { console.info('[happy hour] ' + (on ? 'ON' : 'off')); } catch (e) { /* ignore */ }
+  }
+
   const demoBadge = $('demoBadge');
   if (DEMO) demoBadge.hidden = false;
   let lastBadge = '';
@@ -632,6 +712,9 @@
       const dt = Math.min(0.1, (nowT - lastT) / 1000); lastT = nowT;
       const d = new Date(wallNow());
       drawClock(d);
+      const hon = hhActive(d);
+      if (hon !== hhApplied) { applyHH(hon, d, nowT); ackWanted = true; }
+      if (ackWanted && chSynced) sendAck(hon);
       const e = effectiveMode(nightSec(d), d);
       window.Modes.set(e.m);
       window.Modes.frame(dt, e.remaining, e);
