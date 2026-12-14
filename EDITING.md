@@ -1,3 +1,9 @@
+> **At rest since 14 Dec 2026.** After the party, main serves a static Thanks
+
+for
+
+coming page (index.html + css/rest.css) with no scripts and no network calls. demo/ and ctrl-bbe5db98/ redirect to the root. The full party version is kept on branch archive-party-2026 and tag party-2026. To bring it back: git checkout party-2026 -- . ; bump version.json; commit; push to main. The notes below describe the archived party version.
+
 # FSLRG Christmas Party infoscreen
 
 - Live TV page: https://darius17tars.github.io/fslrg-xmas/  (open fullscreen with F11; open the TV link from the control page once)
